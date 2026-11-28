@@ -5,7 +5,8 @@ on:
   # scheduler/ (issue #51), because GitHub runs schedules hours late. This
   # schedule is only a backup in case the Worker fails. It is set 30 minutes
   # after the Worker so it never runs first, and early enough that GitHub's
-  # usual delay rarely pushes it past midnight Eastern.
+  # usual delay rarely pushes it past midnight Eastern. It always scrapes, but
+  # only notifies if it found a price the CSV didn't already have.
   schedule:
     - cron: '34 19 * * *'
   workflow_dispatch:
@@ -17,40 +18,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check:
-    # The backup schedule only matters when the Worker's run failed. Skip it
-    # if a manual or Worker-started run already succeeded in the last 20
-    # hours, so there is no second scrape and no second notification
-    # (issue #51). The concurrency group above makes this wait for that run.
-    name: skip-if-already-run
-    runs-on: ubuntu-24.04
-    outputs:
-      skip: ${{ steps.check.outputs.skip }}
-    steps:
-    - id: check
-      env:
-        GH_TOKEN: ${{ github.token }}
-      run: |
-        if [ "$GITHUB_EVENT_NAME" != schedule ]; then
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        since=$(date -u -d '20 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-        # If GitHub's API fails, run anyway: a duplicate beats a missed day.
-        n=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/run.yml/runs" \
-              -f event=workflow_dispatch -f status=success -f created=">=$since" \
-              --jq '.total_count' || echo 0)
-        if [ "$n" -gt 0 ]; then
-          echo "::notice::A workflow_dispatch run already succeeded since $since; skipping the backup run."
-          echo "skip=true" >> "$GITHUB_OUTPUT"
-        else
-          echo "skip=false" >> "$GITHUB_OUTPUT"
-        fi
-
   run:
     name: run-script
-    needs: check
-    if: needs.check.outputs.skip != 'true'
     # Pinned: the locked Playwright can't install webkit on ubuntu-26.04, which
     # ubuntu-latest now resolves to. Upgrade Playwright before moving this.
     runs-on: ubuntu-24.04
@@ -96,7 +65,15 @@ jobs:
         git checkout -- irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
         uv run pytest --browser=webkit --reruns 2 --reruns-delay 30 search.py
     - name: Commit the update
+      id: commit
       run: |
+        # Did this run find an Irving price the CSV didn't already have? A
+        # same-day rerun with the same price leaves the file unchanged (#15).
+        if git diff --quiet -- irving_oil_prices.csv; then
+          echo "new_price=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "new_price=true" >> "$GITHUB_OUTPUT"
+        fi
         git config --global user.email "chris.rowe@wri.org"
         git config --global user.name "Github Actions"
         git add irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
@@ -106,5 +83,9 @@ jobs:
         git pull --rebase
         git push
     - name: Send ntfy notification
-      if: ${{ env.NTFY_TOPIC != '' }}
+      # The backup scheduled run only notifies when it found a new price, so
+      # a normal day (Worker run, then backup) sends one notification, and a
+      # morning test run before the price changes doesn't block the real one
+      # (issue #51). Manual and Worker runs always notify.
+      if: ${{ env.NTFY_TOPIC != '' && (github.event_name != 'schedule' || steps.commit.outputs.new_price == 'true') }}
       run: uv run python notify.py
