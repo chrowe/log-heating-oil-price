@@ -1,9 +1,21 @@
 name: Run script
 
 on:
+  # The daily run is started at 19:04 UTC by the Cloudflare Worker in
+  # scheduler/ (issue #51), because GitHub runs schedules hours late. This
+  # schedule is only a backup in case the Worker fails. It is set 30 minutes
+  # after the Worker so it never runs first, and early enough that GitHub's
+  # usual delay rarely pushes it past midnight Eastern. It always scrapes, but
+  # only notifies if it found a price the CSV didn't already have.
   schedule:
-    - cron: '34 17 * * *'
+    - cron: '34 19 * * *'
   workflow_dispatch:
+
+# A Worker-started run and the backup run can't overlap and race to push
+# (issue #17).
+concurrency:
+  group: scrape
+  cancel-in-progress: false
 
 jobs:
   run:
@@ -17,9 +29,9 @@ jobs:
       NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Install uv
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v7
       with:
         # Install a specific version of uv.
         version: "0.6.14"
@@ -53,16 +65,30 @@ jobs:
         git checkout -- irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
         uv run pytest --browser=webkit --reruns 2 --reruns-delay 30 search.py
     - name: Commit the update
+      id: commit
       run: |
+        # Did this run find an Irving price the CSV didn't already have? A
+        # same-day rerun with the same price leaves the file unchanged (#15).
+        if git diff --quiet -- irving_oil_prices.csv; then
+          echo "new_price=false" >> "$GITHUB_OUTPUT"
+        else
+          echo "new_price=true" >> "$GITHUB_OUTPUT"
+        fi
         git config --global user.email "chris.rowe@wri.org"
         git config --global user.name "Github Actions"
         git add irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
         # A rerun on the same day can leave the data unchanged (#15).
         git diff --cached --quiet || git commit -m "Github actions run"
+        # main may have moved during the run (a merge, or another run).
+        git pull --rebase
         git push
       # Commit even if a scrape step failed, so one failed zip code doesn't
       # lose the other's prices (#16). The job still shows as failed.
       if: ${{ !cancelled() }}
     - name: Send ntfy notification
-      if: ${{ env.NTFY_TOPIC != '' }}
+      # The backup scheduled run only notifies when it found a new price, so
+      # a normal day (Worker run, then backup) sends one notification, and a
+      # morning test run before the price changes doesn't block the real one
+      # (issue #51). Manual and Worker runs always notify.
+      if: ${{ env.NTFY_TOPIC != '' && (github.event_name != 'schedule' || steps.commit.outputs.new_price == 'true') }}
       run: uv run python notify.py
