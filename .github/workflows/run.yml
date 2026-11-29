@@ -81,6 +81,9 @@ jobs:
         # main may have moved during the run (a merge, or another run).
         git pull --rebase
         git push
+      # Commit even if a scrape step failed, so one failed zip code doesn't
+      # lose the other's prices (#16). The job still shows as failed.
+      if: ${{ !cancelled() }}
     - name: Send ntfy notification
       # The backup scheduled run only notifies when it found a new price, so
       # a normal day (Worker run, then backup) sends one notification, and a
