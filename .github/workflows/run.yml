@@ -8,9 +8,7 @@ on:
 jobs:
   run:
     name: run-script
-    # Pinned: the locked Playwright can't install webkit on ubuntu-26.04, which
-    # ubuntu-latest now resolves to. Upgrade Playwright before moving this.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     env:
       # Daily phone notification via ntfy. Unset the secret to turn it off.
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
@@ -21,8 +19,9 @@ jobs:
     - name: Install uv
       uses: astral-sh/setup-uv@v7
       with:
-        # Install a specific version of uv.
-        version: "0.6.14"
+        # Pinned so runs are repeatable. Dependabot doesn't update this input,
+        # so bump it by hand (keep pr-checks.yml the same).
+        version: "0.13.10"
         enable-cache: true
     - name: Set up Python
       run: uv python install
