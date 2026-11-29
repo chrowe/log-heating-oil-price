@@ -51,6 +51,20 @@
   max-width: none;
 }
 
+.events-key {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+  color: var(--theme-foreground-muted);
+}
+
+.events-key li {
+  max-width: none;
+}
+
+.events-key-date {
+  font-variant-numeric: tabular-nums;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -82,11 +96,12 @@ ${staleWarning}
   ${dealerCard}
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+<!-- No fixed row height here, so the events key under the chart has room. -->
+<div class="grid grid-cols-1">
   <div class="card">${startDateInput}${
     resize((width) => Plot.plot({
       title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded)",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Numbered dashed lines mark events, listed under the chart.",
       width,
       // Set the x range from the start date: the average and band need the
       // 29 days before it, which shouldn't widen the chart.
@@ -99,10 +114,20 @@ ${staleWarning}
           {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
         ))),
         Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
-        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5})))
+        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5}))),
+        // Events (issue #35): a dashed rule on the day with a numbered marker
+        // at the top. The labels are in the key under the chart, because a
+        // hover tip here would compete with the price tip, and long labels
+        // on the chart would overlap at phone width.
+        Plot.ruleX(shownEvents, {x: "date", stroke: "var(--theme-foreground-muted)", strokeDasharray: "4,3"}),
+        Plot.dot(shownEvents, {x: "date", frameAnchor: "top", r: 8, fill: "var(--theme-foreground-muted)"}),
+        Plot.text(shownEvents, {x: "date", frameAnchor: "top", text: (d, i) => `${i + 1}`, fill: "var(--theme-background)", fontSize: 10, fontWeight: "bold"})
       ]
     }))
-  }</div>
+  }${eventsKey}</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
@@ -231,6 +256,16 @@ const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
 // draw only the days from the start date on (Plot.filter runs after the window).
 const chartDays = forWindow(allDays, chartStart, 30);
 const isShown = d => d.date >= chartStart;
+```
+
+```js
+// Major events on the price chart (issue #35), kept by hand in data/events.csv.
+// Only events inside the chart's date range are drawn.
+import {eventsInRange, parseEvents} from "./events.js";
+
+const events = parseEvents(await FileAttachment("data/events.csv").csv());
+const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
+const eventsKey = shownEvents.length === 0 ? "" : html`<ol class="events-key">${shownEvents.map(d => html`<li><span class="events-key-date">${formatDate(d.date)}</span> ${d.label}</li>`)}</ol>`;
 ```
 
 ---
