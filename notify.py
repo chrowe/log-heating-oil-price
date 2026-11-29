@@ -14,7 +14,7 @@ Optional env vars:
   SITE_URL     page opened when the notification is tapped
 
 With --failure it sends a high-priority alert that the scrape failed instead
-(#38). Tapping it opens the failed run's log.
+(issue #38). Tapping it opens the failed run's log.
 
 Usage:
   python notify.py                      # send
@@ -127,7 +127,7 @@ def run_url():
 
 
 def build_failure_message():
-    """Return (title, body, tag, click) for a failed scrape (#38)."""
+    """Return (title, body, tag, click) for a failed scrape (issue #38)."""
     url = run_url()
     body = "Today's prices may be missing. Tap to open the run's log."
     if not url:
