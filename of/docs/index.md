@@ -86,7 +86,7 @@ ${staleWarning}
   <div class="card">${startDateInput}${
     resize((width) => Plot.plot({
       title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded)",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
       width,
       // Set the x range from the start date: the average and band need the
       // 29 days before it, which shouldn't widen the chart.
@@ -99,7 +99,14 @@ ${staleWarning}
           {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
         ))),
         Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
-        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5})))
+        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5}))),
+        // Events (issue #35): a dashed rule on the day, labelled at the top,
+        // as in Plot's static annotations examples. Labels in the right half
+        // of the chart go on the left of their rule, so they don't run off the
+        // edge. The halo in the card's colour keeps the text readable.
+        Plot.ruleX(shownEvents, {x: "date", stroke: "var(--theme-foreground-muted)", strokeDasharray: "4,3"}),
+        Plot.text(shownEvents, {filter: d => !inRightHalf(d), ...eventLabel, textAnchor: "start", dx: 4}),
+        Plot.text(shownEvents, {filter: inRightHalf, ...eventLabel, textAnchor: "end", dx: -4})
       ]
     }))
   }</div>
@@ -231,6 +238,18 @@ const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
 // draw only the days from the start date on (Plot.filter runs after the window).
 const chartDays = forWindow(allDays, chartStart, 30);
 const isShown = d => d.date >= chartStart;
+```
+
+```js
+// Major events on the price chart (issue #35), kept by hand in data/events.csv.
+// Only events inside the chart's date range are drawn.
+import {eventsInRange, parseEvents} from "./events.js";
+
+const events = parseEvents(await FileAttachment("data/events.csv").csv());
+const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
+const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
+const inRightHalf = d => d.date > chartMiddle;
+const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
 ```
 
 ---
