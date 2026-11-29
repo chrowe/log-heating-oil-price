@@ -74,6 +74,7 @@ ${staleWarning}
     <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
+  ${percentileCard}
   <div class="card">
     <h2>Lowest price ever</h2>
     <p><span class="big">${formatPrice(minPriceRow.price)}</span> on ${formatDate(minPriceRow.date)}</p>
@@ -172,6 +173,21 @@ const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspa
   <p><span class="big">${formatPrice(dealerToday.cheapest.price)}</span> ${dealerToday.cheapest.label} · ${shortGallons(dealerToday.cheapest.gallons)}</p>
   ${dealerToday.irvingComparison ? html`<p>${dealerToday.irvingComparison}.</p>` : ""}
   <ul class="dealer-quotes">${dealerToday.quotes.map(d => html`<li><span>${d.label}</span><span>${formatPrice(d.price)} · ${shortGallons(d.gallons)}</span></li>`)}</ul>
+</div>`;
+```
+
+```js
+// How the latest price compares with recent days (issue #32). The big number
+// is the share of the last 90 days that cost more, so a higher number means a
+// better deal. The second line is the same over the last 365 days.
+import {formatShare, shareHigher} from "./percentile.js";
+
+const last90 = shareHigher(oil, 90);
+const last365 = shareHigher(oil, 365);
+const percentileCard = last90 === null ? "" : html`<div class="card">
+  <h2>How it compares</h2>
+  <p><span class="big">${formatShare(last90.share)}</span> of the last 90 days cost more than ${formatPrice(last90.latest.price)}</p>
+  <p>${formatShare(last365.share)} of the last 365 days cost more</p>
 </div>`;
 ```
 
