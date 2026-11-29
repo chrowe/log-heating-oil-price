@@ -51,6 +51,10 @@
   max-width: none;
 }
 
+.season-summary {
+  margin: 0.5rem 0 0;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -134,6 +138,29 @@ ${staleWarning}
       ]
     }))
   }</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "This season compared with past seasons",
+      subtitle: "One line per heating season (July to June). The current season is the thick line.",
+      width,
+      x: {type: "utc", domain: [new Date(Date.UTC(2003, 6, 1)), new Date(Date.UTC(2004, 5, 30))], tickFormat: "%b", label: null},
+      y: {grid: true, label: "$", tickFormat: "$.2f"},
+      color: {legend: true},
+      marks: [
+        Plot.ruleY([0]),
+        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7}),
+        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3}),
+        Plot.tip(seasons, Plot.pointer({
+          x: "x", y: "price", stroke: "season",
+          channels: {season: "season", date: d => formatDate(d.date)},
+          format: {x: false, stroke: false, y: formatPrice, season: true, date: true}
+        }))
+      ]
+    }))
+  }${seasonSummary}</div>
 </div>
 
 ```js
@@ -250,6 +277,18 @@ const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
 const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
 const inRightHalf = d => d.date > chartMiddle;
 const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
+```
+
+```js
+// Season-over-season comparison (issue #31). Each season runs July to June and
+// is drawn on a shared July–June axis. Seasons with only a few prices (before
+// 2022–23) are left out.
+import {sameDayLastSeason, seasonRows} from "./seasons.js";
+
+const seasons = seasonRows(oil);
+const lastSeason = sameDayLastSeason(oil);
+const formatChange = d3.format("+.0%");
+const seasonSummary = lastSeason === null ? "" : html`<p class="season-summary">Latest: ${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}. Same day last season: ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)} (${formatChange(lastSeason.change)}).</p>`;
 ```
 
 ---
