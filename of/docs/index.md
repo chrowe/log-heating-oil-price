@@ -86,12 +86,20 @@ ${staleWarning}
   <div class="card">${startDateInput}${
     resize((width) => Plot.plot({
       title: "Irving heating oil",
-      subtitle: "price over time",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded)",
       width,
+      // Set the x range from the start date: the average and band need the
+      // 29 days before it, which shouldn't widen the chart.
+      x: {domain: [chartStart, currentPriceRow.date]},
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
-        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", tip: {format: {y: formatPrice}}})
+        Plot.areaY(chartDays, Plot.filter(isShown, Plot.map(
+          {y1: Plot.window(trailing30("min")), y2: Plot.window(trailing30("max"))},
+          {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
+        ))),
+        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
+        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5})))
       ]
     }))
   }</div>
@@ -203,7 +211,26 @@ const startDate = Generators.input(startDateInput);
 
 ```js
 // Inputs.date gives null while the field is cleared; show everything then.
-const filteredOil = oil.filter(d => d.date >= (startDate ?? firstDate));
+const chartStart = startDate ?? firstDate;
+const filteredOil = oil.filter(d => d.date >= chartStart);
+```
+
+```js
+// 30-day average and min–max band on the price chart (issue #33). Each day
+// uses itself and the 29 days before it. everyDay adds a blank row for each
+// day with no price, so 30 rows are 30 days, and strict: false makes Plot skip
+// the blanks. A window with no prices at all leaves a gap.
+import {everyDay, forWindow} from "./average.js";
+
+const allDays = everyDay(oil);
+const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
+```
+
+```js
+// Work out the windows on days from 29 days before the start date, then
+// draw only the days from the start date on (Plot.filter runs after the window).
+const chartDays = forWindow(allDays, chartStart, 30);
+const isShown = d => d.date >= chartStart;
 ```
 
 ---
