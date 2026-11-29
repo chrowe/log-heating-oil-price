@@ -29,9 +29,10 @@ jobs:
           # Same uv as run.yml, so this tests what the daily scrape uses.
           version: "0.13.10"
           enable-cache: true
-      - name: Set up Python
-        run: uv python install
       - name: Install the project
+        # uv sync installs a Python that matches requires-python in pyproject.toml
+        # (3.13). Don't add a bare `uv python install`: with no .python-version it
+        # installs the newest Python instead (issue #23).
         # --locked fails if uv.lock is out of date with pyproject.toml (uv lock --check).
         run: uv sync --locked
       - name: Unit tests

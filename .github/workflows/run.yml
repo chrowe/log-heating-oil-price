@@ -35,9 +35,10 @@ jobs:
         # so bump it by hand (keep pr-checks.yml the same).
         version: "0.13.10"
         enable-cache: true
-    - name: Set up Python
-      run: uv python install
     - name: Install the project
+      # uv sync installs a Python that matches requires-python in pyproject.toml
+      # (3.13). Don't add a bare `uv python install`: with no .python-version it
+      # installs the newest Python instead (issue #23).
       run: uv sync
     - name: Scrape from page JSON
       # Most days the page JSON works and no browser is needed (issue #56).
