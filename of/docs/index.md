@@ -74,6 +74,7 @@ ${staleWarning}
     <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
+  ${percentileCard}
   <div class="card">
     <h2>Lowest price ever</h2>
     <p><span class="big">${formatPrice(minPriceRow.price)}</span> on ${formatDate(minPriceRow.date)}</p>
@@ -172,6 +173,20 @@ const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspa
   <p><span class="big">${formatPrice(dealerToday.cheapest.price)}</span> ${dealerToday.cheapest.label} · ${shortGallons(dealerToday.cheapest.gallons)}</p>
   ${dealerToday.irvingComparison ? html`<p>${dealerToday.irvingComparison}.</p>` : ""}
   <ul class="dealer-quotes">${dealerToday.quotes.map(d => html`<li><span>${d.label}</span><span>${formatPrice(d.price)} · ${shortGallons(d.gallons)}</span></li>`)}</ul>
+</div>`;
+```
+
+```js
+// How the latest price compares with past days (issue #32). The big number is
+// the share of days that cost more, so a higher number means a better deal.
+import {HISTORY_START, formatShare, shareHigher, shareHigherLastYear} from "./percentile.js";
+
+const sinceStart = shareHigher(oil);
+const lastYear = shareHigherLastYear(oil);
+const percentileCard = sinceStart === null ? "" : html`<div class="card">
+  <h2>How it compares</h2>
+  <p><span class="big">${formatShare(sinceStart.share)}</span> of days since ${d3.utcFormat("%B %Y")(HISTORY_START)} cost more than ${formatPrice(sinceStart.latest.price)}</p>
+  <p>${formatShare(lastYear.share)} of days in the last 365 cost more</p>
 </div>`;
 ```
 
