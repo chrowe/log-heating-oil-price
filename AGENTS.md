@@ -77,7 +77,7 @@ Use GitHub's issue statuses ([announcement](https://github.blog/changelog/2026-1
 
 ## Tooling
 
-- Python: [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`). Run `uv sync`.
+- Python: [uv](https://docs.astral.sh/uv/) (`pyproject.toml`, `uv.lock`). Run `uv sync`. The Python version comes from `requires-python` in `pyproject.toml` (3.13.x). Don't add a root `.python-version`: Cloudflare Pages sees it and compiles Python on every site build (issue #23).
 - Website: npm with `package-lock.json`. In `of/`, run `npm ci`, not `npm install`.
 
 ## Checks before pushing
