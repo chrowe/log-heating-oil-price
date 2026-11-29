@@ -46,6 +46,8 @@ The daily Github Action can send the current price and change over the last 1, 7
 
 To resend today's notification without scraping, use Actions → Send notification → Run workflow.
 
+If the scrape fails, the same topic gets a high-priority "Heating oil scrape failed" alert that opens the run's log. The website also shows a warning when the latest price is 2 or more days old, which covers days when the workflow doesn't run at all.
+
 To turn notifications off, delete the `NTFY_TOPIC` secret. Optionally add `NTFY_TOKEN` if you use a reserved topic or self-hosted server.
 
 Preview the message locally

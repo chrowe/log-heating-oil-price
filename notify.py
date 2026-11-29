@@ -13,9 +13,13 @@ Optional env vars:
   NTFY_TOKEN   access token, for reserved topics or self-hosted servers
   SITE_URL     page opened when the notification is tapped
 
+With --failure it sends a high-priority alert that the scrape failed instead
+(issue #38). Tapping it opens the failed run's log.
+
 Usage:
-  python notify.py            # send
-  python notify.py --dry-run  # print the message instead
+  python notify.py                      # send
+  python notify.py --dry-run            # print the message instead
+  python notify.py --failure [--dry-run]
 """
 
 import csv
@@ -112,7 +116,26 @@ def build_message(rows):
     return title, '\n'.join(lines), tag
 
 
-def send(title, body, tag):
+def run_url():
+    """Link to this GitHub Actions run, or None outside Actions."""
+    server = os.environ.get('GITHUB_SERVER_URL')
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    run_id = os.environ.get('GITHUB_RUN_ID')
+    if not (server and repo and run_id):
+        return None
+    return f'{server}/{repo}/actions/runs/{run_id}'
+
+
+def build_failure_message():
+    """Return (title, body, tag, click) for a failed scrape (issue #38)."""
+    url = run_url()
+    body = "Today's prices may be missing. Tap to open the run's log."
+    if not url:
+        body = "Today's prices may be missing. Check the Run script workflow."
+    return 'Heating oil scrape failed', body, 'warning', url
+
+
+def send(title, body, tag, click=None, priority=None):
     # JSON publishing keeps the non-ASCII arrows out of HTTP headers.
     server = os.environ.get('NTFY_SERVER') or 'https://ntfy.sh'
     payload = {
@@ -120,8 +143,10 @@ def send(title, body, tag):
         'title': title,
         'message': body,
         'tags': [tag],
-        'click': os.environ.get('SITE_URL') or DEFAULT_SITE_URL,
+        'click': click or os.environ.get('SITE_URL') or DEFAULT_SITE_URL,
     }
+    if priority:
+        payload['priority'] = priority
     headers = {'Content-Type': 'application/json'}
     token = os.environ.get('NTFY_TOKEN')
     if token:
@@ -134,6 +159,18 @@ def send(title, body, tag):
 
 
 def main(argv):
+    if '--failure' in argv:
+        title, body, tag, click = build_failure_message()
+        if '--dry-run' in argv:
+            print(title)
+            print(body)
+            return
+        if not os.environ.get('NTFY_TOPIC'):
+            print('NTFY_TOPIC not set; skipping notification')
+            return
+        # 4 = high: ntfy shows it with a longer vibration and a pop-over.
+        send(title, body, tag, click=click, priority=4)
+        return
     rows = read_prices()
     title, body, tag = build_message(rows)
     note = fallback_note(rows[-1][0])

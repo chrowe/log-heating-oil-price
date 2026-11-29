@@ -38,6 +38,14 @@
   }
 }
 
+.stale-warning {
+  padding: 0.75rem 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--theme-red);
+  background: color-mix(in srgb, var(--theme-red) 12%, transparent);
+  font-weight: 600;
+}
+
 </style>
 
 <div class="hero">
@@ -46,9 +54,11 @@
   <a href="https://www.eastrise.com/personal/fuel-buying-program/" target="_blank">Source<span style="display: inline-block; margin-left: 0.25rem;">↗︎</span></a>
 </div>
 
+${staleWarning}
+
 <div class="grid grid-cols-4">
   <div class="card">
-    <h2>Current price</h2>
+    <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
   <div class="card">
@@ -96,6 +106,17 @@ const firstDate = d3.min(oil, d => d.date);
 const currentPriceRow = d3.greatest(oil, d => d.date);
 // On a tie for the lowest price, show the earliest day it happened.
 const minPriceRow = d3.least(oil, (a, b) => a.price - b.price || a.date - b.date);
+```
+
+```js
+// Warn when the scraper has stopped adding prices (issue #38).
+import {ageLabel, daysOld, isStale} from "./stale.js";
+
+const latestDate = d3.max(oil, d => d.date);
+const priceAge = daysOld(latestDate);
+const staleWarning = isStale(priceAge)
+  ? html`<p class="stale-warning">⚠️ No new price since ${formatDate(latestDate)}. The scraper may be failing.</p>`
+  : "";
 ```
 
 ```js
