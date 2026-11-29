@@ -20,21 +20,20 @@ concurrency:
 jobs:
   run:
     name: run-script
-    # Pinned: the locked Playwright can't install webkit on ubuntu-26.04, which
-    # ubuntu-latest now resolves to. Upgrade Playwright before moving this.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     env:
       # Daily phone notification via ntfy. Unset the secret to turn it off.
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
     steps:
     - name: Checkout
-      uses: actions/checkout@v4
+      uses: actions/checkout@v7
     - name: Install uv
-      uses: astral-sh/setup-uv@v5
+      uses: astral-sh/setup-uv@v7
       with:
-        # Install a specific version of uv.
-        version: "0.6.14"
+        # Pinned so runs are repeatable. Dependabot doesn't update this input,
+        # so bump it by hand (keep pr-checks.yml the same).
+        version: "0.13.10"
         enable-cache: true
     - name: Set up Python
       run: uv python install
@@ -82,6 +81,9 @@ jobs:
         # main may have moved during the run (a merge, or another run).
         git pull --rebase
         git push
+      # Commit even if a scrape step failed, so one failed zip code doesn't
+      # lose the other's prices (#16). The job still shows as failed.
+      if: ${{ !cancelled() }}
     - name: Send ntfy notification
       # The backup scheduled run only notifies when it found a new price, so
       # a normal day (Worker run, then backup) sends one notification, and a
