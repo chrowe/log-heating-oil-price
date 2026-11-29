@@ -49,11 +49,11 @@
 <div class="grid grid-cols-4">
   <div class="card">
     <h2>Current price</h2>
-    <p><span class="big">$${currentPriceRow.price}</span> on ${formatDate(currentPriceRow.date)}</p>
+    <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
   <div class="card">
     <h2>Lowest price ever</h2>
-    <p><span class="big">$${minPriceRow.price}</span> on ${formatDate(minPriceRow.date)}</p>
+    <p><span class="big">${formatPrice(minPriceRow.price)}</span> on ${formatDate(minPriceRow.date)}</p>
   </div>
 </div>
 
@@ -63,15 +63,15 @@
       title: "Irving heating oil",
       subtitle: "price over time",
       width,
-      y: {grid: true, label: "$"},
+      y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
-        Plot.lineY(filteredOil, {x: "date", y: "price", tip: true})
+        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", tip: {format: {y: formatPrice}}})
       ]
     }))
   }</div>
   <div class="card">${
-    resize((width) => Inputs.table(oil, {sort: "date", reverse: true})
+    resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
   }</div>
 </div>
@@ -82,28 +82,35 @@
 const parseDate = d3.utcParse("%Y-%m-%d");
 const formatDate = d3.utcFormat("%Y-%m-%d");
 
+// Keep full precision in the data (the CSV stores 4 decimals) and round only
+// for display, so "$5.10" doesn't show as "$5.1" (issue #18).
+const formatPrice = d3.format("$.2f");
+
 const oil = d3.csvParse(
   await fetch("https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/irving_oil_prices.csv").then(response => response.text()),
-  row => ({date: parseDate(row.date), price: Math.round(row.price * 100) / 100})
+  row => ({date: parseDate(row.date), price: +row.price})
 );
 
-const currentPriceRow = oil[oil.length - 1];
-const minPriceRow = oil[d3.minIndex(oil, d => d.price)];
+// Don't rely on the CSV being in date order: pick rows by date and price.
+const firstDate = d3.min(oil, d => d.date);
+const currentPriceRow = d3.greatest(oil, d => d.date);
+// On a tie for the lowest price, show the earliest day it happened.
+const minPriceRow = d3.least(oil, (a, b) => a.price - b.price || a.date - b.date);
 ```
 
 ```js
 const startDateInput = Inputs.date({
   label: "Start date",
-  min: oil[0].date,
+  min: firstDate,
   max: currentPriceRow.date,
-  value: oil[0].date
+  value: firstDate
 });
 const startDate = Generators.input(startDateInput);
 ```
 
 ```js
 // Inputs.date gives null while the field is cleared; show everything then.
-const filteredOil = oil.filter(d => d.date >= (startDate ?? oil[0].date));
+const filteredOil = oil.filter(d => d.date >= (startDate ?? firstDate));
 ```
 
 ---
