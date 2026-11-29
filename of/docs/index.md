@@ -177,16 +177,17 @@ const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspa
 ```
 
 ```js
-// How the latest price compares with past days (issue #32). The big number is
-// the share of days that cost more, so a higher number means a better deal.
-import {HISTORY_START, formatShare, shareHigher, shareHigherLastYear} from "./percentile.js";
+// How the latest price compares with recent days (issue #32). The big number
+// is the share of the last 90 days that cost more, so a higher number means a
+// better deal. The second line is the same over the last 365 days.
+import {formatShare, shareHigher} from "./percentile.js";
 
-const sinceStart = shareHigher(oil);
-const lastYear = shareHigherLastYear(oil);
-const percentileCard = sinceStart === null ? "" : html`<div class="card">
+const last90 = shareHigher(oil, 90);
+const last365 = shareHigher(oil, 365);
+const percentileCard = last90 === null ? "" : html`<div class="card">
   <h2>How it compares</h2>
-  <p><span class="big">${formatShare(sinceStart.share)}</span> of days since ${d3.utcFormat("%B %Y")(HISTORY_START)} cost more than ${formatPrice(sinceStart.latest.price)}</p>
-  <p>${formatShare(lastYear.share)} of days in the last 365 cost more</p>
+  <p><span class="big">${formatShare(last90.share)}</span> of the last 90 days cost more than ${formatPrice(last90.latest.price)}</p>
+  <p>${formatShare(last365.share)} of the last 365 days cost more</p>
 </div>`;
 ```
 
