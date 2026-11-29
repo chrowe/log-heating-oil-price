@@ -136,6 +136,27 @@ ${staleWarning}
   }</div>
 </div>
 
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "Which months are usually cheapest?",
+      subtitle: `Each day's price vs. its heating season's average (July–June), ${seasonRange}; the current season is left out until it ends. Only ${seasonCount} seasons, so a tendency, not a rule. 2022 (invasion of Ukraine) and 2026 (Iran war) were unusual.`,
+      width,
+      // Shorter on phones, where the subtitle wraps onto more lines, so the
+      // month labels still fit in the card's fixed height.
+      height: width < 640 ? 250 : 360,
+      // One letter per month on phones (J A S O N ...), where three-letter
+      // names run into each other.
+      x: {domain: SEASON_MONTHS, label: null, tickFormat: width < 640 ? m => m[0] : null},
+      y: {grid: true, label: "vs. season average", tickFormat: "+.0%"},
+      marks: [
+        Plot.ruleY([0]),
+        Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3})
+      ]
+    }))
+  }</div>
+</div>
+
 ```js
 // Dates are "YYYY-MM-DD" strings. Parse them as UTC midnight and always format
 // them in UTC, so they don't show up a day early in US time zones.
@@ -250,6 +271,19 @@ const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
 const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
 const inRightHalf = d => d.date > chartMiddle;
 const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
+```
+
+```js
+// Which months are usually cheapest? (issue #34). Each day's price relative to
+// its heating season's average, so the 2022 and 2026 spikes don't swamp the
+// pattern. Only complete seasons with at least 30 priced days are used.
+import {SEASON_MONTHS, relativeToSeason} from "./months.js";
+
+const {rows: monthRows, seasons: monthSeasons} = relativeToSeason(oil);
+const seasonCount = monthSeasons.length;
+const seasonRange = seasonCount === 0 ? "no complete seasons yet"
+  : seasonCount === 1 ? monthSeasons[0].label
+  : `${monthSeasons[0].label} to ${monthSeasons[seasonCount - 1].label}`;
 ```
 
 ---
