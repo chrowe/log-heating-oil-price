@@ -5,7 +5,8 @@
     "clean": "rimraf docs/.observablehq/cache",
     "build": "rimraf dist && observable build",
     "dev": "observable preview",
-    "observable": "observable"
+    "observable": "observable",
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@observablehq/framework": "^1.13.4",
@@ -13,7 +14,8 @@
     "d3-time-format": "^4.1.0"
   },
   "devDependencies": {
-    "rimraf": "^5.0.5"
+    "rimraf": "^5.0.5",
+    "d3-array": "^3.2.4"
   },
   "engines": {
     "node": ">=18"

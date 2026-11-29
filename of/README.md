@@ -48,5 +48,6 @@ A typical Framework project looks like this:
 | `npm ci`                 | Install dependencies exactly as locked          |
 | `npm run dev`            | Start local preview server                      |
 | `npm run build`          | Build your static site, generating `./dist`     |
+| `npm test`               | Test price precision, selection and formatting offline |
 | `npm run clean`          | Clear the local data loader cache               |
 | `npm run observable`     | Run commands like `observable help`             |

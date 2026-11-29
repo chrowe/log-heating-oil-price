@@ -49,11 +49,11 @@
 <div class="grid grid-cols-4">
   <div class="card">
     <h2>Current price</h2>
-    <p><span class="big">$${currentPriceRow.price}</span> on ${formatDate(currentPriceRow.date)}</p>
+    <p><span class="big">$${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
   <div class="card">
     <h2>Lowest price ever</h2>
-    <p><span class="big">$${minPriceRow.price}</span> on ${formatDate(minPriceRow.date)}</p>
+    <p><span class="big">$${formatPrice(minPriceRow.price)}</span> on ${formatDate(minPriceRow.date)}</p>
   </div>
 </div>
 
@@ -63,15 +63,15 @@
       title: "Irving heating oil",
       subtitle: "price over time",
       width,
-      y: {grid: true, label: "$"},
+      y: {grid: true, label: "$", tickFormat: formatPrice},
       marks: [
         Plot.ruleY([0]),
-        Plot.lineY(filteredOil, {x: "date", y: "price", tip: true})
+        Plot.lineY(filteredOil, {x: "date", y: "price", tip: {format: {y: formatPrice}}})
       ]
     }))
   }</div>
   <div class="card">${
-    resize((width) => Inputs.table(oil, {sort: "date", reverse: true})
+    resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {price: formatPrice}})
     )
   }</div>
 </div>
@@ -81,13 +81,14 @@
 // them in UTC, so they don't show up a day early in US time zones.
 const parseDate = d3.utcParse("%Y-%m-%d");
 const formatDate = d3.utcFormat("%Y-%m-%d");
+const formatPrice = price => price.toFixed(2);
 
 const oil = d3.csvParse(
   await fetch("https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/irving_oil_prices.csv").then(response => response.text()),
-  row => ({date: parseDate(row.date), price: Math.round(row.price * 100) / 100})
+  row => ({date: parseDate(row.date), price: Number(row.price)})
 );
 
-const currentPriceRow = oil[oil.length - 1];
+const currentPriceRow = d3.greatest(oil, d => d.date);
 const minPriceRow = oil[d3.minIndex(oil, d => d.price)];
 ```
 
