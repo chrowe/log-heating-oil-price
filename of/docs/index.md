@@ -38,6 +38,19 @@
   }
 }
 
+.dealer-quotes {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.dealer-quotes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: none;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -65,6 +78,7 @@ ${staleWarning}
     <h2>Lowest price ever</h2>
     <p><span class="big">${formatPrice(minPriceRow.price)}</span> on ${formatDate(minPriceRow.date)}</p>
   </div>
+  ${dealerCard}
 </div>
 
 <div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
@@ -83,6 +97,26 @@ ${staleWarning}
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
+  }</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "Price by dealer",
+      subtitle: "Energy Co-op quotes for 125 gallons, the others for 300. Gaps are days a dealer had no price.",
+      width,
+      y: {grid: true, label: "$", tickFormat: "$.2f"},
+      color: {legend: true},
+      marks: [
+        Plot.lineY(dealerChartRows, {x: "date", y: "price", stroke: "label", z: "label"}),
+        Plot.dot(dealerRows, {
+          x: "date", y: "price", stroke: "label", r: 2,
+          channels: {dealer: "label", gallons: d => shortGallons(d.gallons)},
+          tip: {format: {x: formatDate, y: formatPrice, stroke: false, dealer: true, gallons: true}}
+        })
+      ]
+    }))
   }</div>
 </div>
 
@@ -117,6 +151,28 @@ const priceAge = daysOld(latestDate);
 const staleWarning = isStale(priceAge)
   ? html`<p class="stale-warning">⚠️ No new price since ${formatDate(latestDate)}. The scraper may be failing.</p>`
   : "";
+```
+
+```js
+// Every dealer's price, from both zip codes (issue #30). Fetched when the page
+// loads, like the Irving CSV, so it isn't stuck at the last site build.
+import {cheapestToday, dealerSeries, shortGallons, withGaps} from "./dealers.js";
+
+const dealerRows = dealerSeries(d3.csvParse(
+  await fetch("https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/oil_prices_by_dealer.csv").then(response => response.text()),
+  row => ({date: parseDate(row.date), zip: row.zip, dealer: row.dealer, gallons: row.gallons, price: +row.price})
+));
+const dealerChartRows = withGaps(dealerRows);
+const dealerToday = cheapestToday(dealerRows);
+
+// Quoted prices are compared as they are, with the gallons beside each one,
+// since Energy Co-op quotes for 125 gallons and the others for 300.
+const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspan-2">
+  <h2>Cheapest dealer <small>(${ageLabel(daysOld(dealerToday.date))})</small></h2>
+  <p><span class="big">${formatPrice(dealerToday.cheapest.price)}</span> ${dealerToday.cheapest.label} · ${shortGallons(dealerToday.cheapest.gallons)}</p>
+  ${dealerToday.irvingComparison ? html`<p>${dealerToday.irvingComparison}.</p>` : ""}
+  <ul class="dealer-quotes">${dealerToday.quotes.map(d => html`<li><span>${d.label}</span><span>${formatPrice(d.price)} · ${shortGallons(d.gallons)}</span></li>`)}</ul>
+</div>`;
 ```
 
 ```js
