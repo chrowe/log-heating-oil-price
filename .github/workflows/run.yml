@@ -89,3 +89,8 @@ jobs:
       # (issue #51). Manual and Worker runs always notify.
       if: ${{ env.NTFY_TOPIC != '' && (github.event_name != 'schedule' || steps.commit.outputs.new_price == 'true') }}
       run: uv run python notify.py
+    - name: Alert that the scrape failed
+      # A failed run sends no price, and silence is easy to miss. Send a
+      # high-priority alert to the same ntfy topic instead (issue #38).
+      if: ${{ failure() && env.NTFY_TOPIC != '' }}
+      run: python3 notify.py --failure

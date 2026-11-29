@@ -50,6 +50,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Preview message
         run: python3 notify.py --dry-run
+      - name: Preview failure alert
+        run: python3 notify.py --failure --dry-run
 
   website:
     name: Website build
@@ -67,3 +69,6 @@ jobs:
           cache-dependency-path: of/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Unit tests
+        # Runs every *.test.js under of/, e.g. the stale-data check (issue #38).
+        run: node --test
