@@ -51,6 +51,26 @@
   max-width: none;
 }
 
+.range-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* Keep each date's label beside its field, and the inputs and buttons on
+   one row where they fit, so the chart keeps its room on a phone. */
+.range-controls form {
+  width: auto;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+
+.range-controls form > label {
+  width: auto;
+  margin-right: 0.5em;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -83,14 +103,14 @@ ${staleWarning}
 </div>
 
 <div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
-  <div class="card">${startDateInput}${
-    resize((width) => Plot.plot({
+  <div class="card">${rangeControls}${
+    resize((width) => zoomOnBrush(Plot.plot({
       title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events. Drag across the chart to zoom in.",
       width,
-      // Set the x range from the start date: the average and band need the
-      // 29 days before it, which shouldn't widen the chart.
-      x: {domain: [chartStart, currentPriceRow.date]},
+      // Set the x range from the chosen range: the average and band need the
+      // 29 days before the start, which shouldn't widen the chart.
+      x: {domain: [chartRange.start, chartRange.end]},
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
@@ -108,7 +128,7 @@ ${staleWarning}
         Plot.text(shownEvents, {filter: d => !inRightHalf(d), ...eventLabel, textAnchor: "start", dx: 4}),
         Plot.text(shownEvents, {filter: inRightHalf, ...eventLabel, textAnchor: "end", dx: -4})
       ]
-    }))
+    })))
   }</div>
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
@@ -207,19 +227,103 @@ const percentileCard = last90 === null ? "" : html`<div class="card">
 ```
 
 ```js
-const startDateInput = Inputs.date({
-  label: "Start date",
-  min: firstDate,
-  max: currentPriceRow.date,
-  value: firstDate
-});
-const startDate = Generators.input(startDateInput);
+// The price chart's date range (issue #26), {start, end}, kept here and
+// nowhere else. On load it comes from the link (?start=&end=), then the range
+// saved in this browser, then all the data; the rules are in range.js. Only
+// this cell can assign chartRange.value, so the brush, inputs and buttons
+// call setRange. Other cells see chartRange as the current {start, end}.
+import {brushToRange, initialRange, presetRange, presets, sameRange, searchWithRange, validRange} from "./range.js";
+
+const fullRange = {start: firstDate, end: currentPriceRow.date};
+const savedRangeKey = "chartRange";
+
+// localStorage can throw (blocked in some private windows); then there's
+// just no saved range. It's read as window.localStorage so Framework doesn't
+// make it a cell input, which would throw before the try.
+function readSavedRange() {
+  try { return window.localStorage.getItem(savedRangeKey); } catch { return null; }
+}
+
+const chartRange = Mutable(initialRange(location.search, readSavedRange(), fullRange).range);
+
+// Ignore ranges that aren't usable (see validRange) or haven't changed, so a
+// half-typed date doesn't move the chart and nothing redraws for no reason.
+function setRange(range) {
+  const next = range && validRange(range, fullRange);
+  if (next && !sameRange(next, chartRange.value)) chartRange.value = next;
+}
+const currentRange = () => chartRange.value;
 ```
 
 ```js
-// Inputs.date gives null while the field is cleared; show everything then.
-const chartStart = startDate ?? firstDate;
-const filteredOil = oil.filter(d => d.date >= chartStart);
+// Share and remember the range: write it to the URL (replaceState, so moving
+// the range doesn't fill the back button's history) and to localStorage.
+// Ends that match the data's ends are left out, so a range that runs to the
+// latest price keeps doing so on later days.
+const rangeSearch = searchWithRange(location.search, chartRange, fullRange);
+if (rangeSearch !== location.search) {
+  history.replaceState(history.state, "", `${location.pathname}${rangeSearch}${location.hash}`);
+}
+try { window.localStorage.setItem(savedRangeKey, rangeSearch.slice(1)); } catch {}
+```
+
+```js
+// Start and End inputs and preset buttons above the chart. The inputs are
+// made once, not per range, so typing in one isn't interrupted by a redraw;
+// the next cell sets their values when the range changes elsewhere.
+const startInput = Inputs.date({label: "Start", min: firstDate, max: currentPriceRow.date});
+const endInput = Inputs.date({label: "End", min: firstDate, max: currentPriceRow.date});
+const onDateInput = () => setRange({start: startInput.value, end: endInput.value});
+startInput.addEventListener("input", onDateInput);
+endInput.addEventListener("input", onDateInput);
+
+// A date that couldn't be used (End before Start, say) is left alone while
+// someone is typing, then replaced with the chart's date when they leave the field.
+const showRange = () => {
+  startInput.value = currentRange().start;
+  endInput.value = currentRange().end;
+};
+startInput.addEventListener("focusout", showRange);
+endInput.addEventListener("focusout", showRange);
+
+// "All" is the reset: it shows all the data and clears the dates from the URL.
+const presetButtons = Inputs.button(presets.map(name => [name, () => setRange(presetRange(name, fullRange))]));
+const rangeControls = html`<div class="range-controls">${startInput}${endInput}${presetButtons}</div>`;
+```
+
+```js
+// Show the current range in the inputs. Inputs only sets the field, without
+// an input event, so this doesn't loop back into setRange.
+if (+startInput.value !== +chartRange.start) startInput.value = chartRange.start;
+if (+endInput.value !== +chartRange.end) endInput.value = chartRange.end;
+```
+
+```js
+// Drag across the price chart to zoom to those dates. Plot has no brush, so
+// this puts d3's brush on Plot's SVG and turns pixels into dates with Plot's
+// own x scale. The selection is cleared at once, since the chart then redraws
+// for the new range. A drag narrower than a day does nothing.
+function zoomOnBrush(plot) {
+  const x = plot.scale("x");
+  const y = plot.scale("y");
+  // With a title, Plot returns a <figure>; the chart is its <svg>.
+  const svg = plot instanceof SVGSVGElement ? plot : plot.querySelector("svg");
+  const layer = d3.select(svg).append("g").attr("class", "range-brush");
+  const brush = d3.brushX()
+    .extent([[Math.min(...x.range), Math.min(...y.range)], [Math.max(...x.range), Math.max(...y.range)]])
+    .on("end", ({selection}) => {
+      if (!selection) return;
+      layer.call(brush.clear);
+      setRange(brushToRange(selection, x.invert, fullRange));
+    });
+  layer.call(brush);
+  return plot;
+}
+```
+
+```js
+// The chart shows only days inside the range.
+const filteredOil = oil.filter(d => d.date >= chartRange.start && d.date <= chartRange.end);
 ```
 
 ```js
@@ -234,10 +338,11 @@ const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
 ```
 
 ```js
-// Work out the windows on days from 29 days before the start date, then
-// draw only the days from the start date on (Plot.filter runs after the window).
-const chartDays = forWindow(allDays, chartStart, 30);
-const isShown = d => d.date >= chartStart;
+// Work out the windows on days from 29 days before the range's start, then
+// draw only the days from the start on (Plot.filter runs after the window).
+// Days after the end are dropped; trailing windows don't need them.
+const chartDays = forWindow(allDays, chartRange.start, 30).filter(d => d.date <= chartRange.end);
+const isShown = d => d.date >= chartRange.start;
 ```
 
 ```js
@@ -246,8 +351,12 @@ const isShown = d => d.date >= chartStart;
 import {eventsInRange, parseEvents} from "./events.js";
 
 const events = parseEvents(await FileAttachment("data/events.csv").csv());
-const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
-const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
+```
+
+```js
+// Kept apart from the cell above so changing the range doesn't load the CSV again.
+const shownEvents = eventsInRange(events, chartRange.start, chartRange.end);
+const chartMiddle = new Date((+chartRange.start + +chartRange.end) / 2);
 const inRightHalf = d => d.date > chartMiddle;
 const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
 ```
