@@ -60,6 +60,9 @@ jobs:
         # A rerun on the same day can leave the data unchanged (#15).
         git diff --cached --quiet || git commit -m "Github actions run"
         git push
+      # Commit even if a scrape step failed, so one failed zip code doesn't
+      # lose the other's prices (#16). The job still shows as failed.
+      if: ${{ !cancelled() }}
     - name: Send ntfy notification
       if: ${{ env.NTFY_TOPIC != '' }}
       run: uv run python notify.py

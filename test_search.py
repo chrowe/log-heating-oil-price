@@ -66,3 +66,61 @@ def test_old_duplicates_cleaned_up_last_written_wins(tmp_path):
     save_irving_price('2026-11-28', 4.41, path=csv)
     assert lines(csv) == ['date,price', '2022-08-29,4.4693', '2026-11-25,4.6481',
                           '2026-11-27,4.402', '2026-11-28,4.41']
+
+
+# Prices with stray characters (#6)
+
+from search import parse_price, parse_pricing_row, rows_for_zip
+
+
+def test_parse_price_with_nbsp():
+    assert parse_price('3.3746&nbsp;') == 3.3746
+
+
+def test_parse_price_with_dollar_sign():
+    assert parse_price('$3.37') == 3.37
+
+
+def test_parse_price_with_spaces_and_real_nbsp():
+    assert parse_price(' 3.37 ') == 3.37
+
+
+def test_parse_price_plain_number_from_json():
+    assert parse_price(4.3965) == 4.3965
+
+
+def test_parse_price_no_number():
+    assert parse_price('Contact Bournes') is None
+    assert parse_price(None) is None
+
+
+def dealer(price):
+    return {'name': 'Irving Oil ', 'fuel_data': [{
+        'zip_codes_serviced': ['05048'],
+        'prices': [{'fuel_type_label': 'Oil', 'gallons': '150-299 ', 'vheat_price': price}],
+    }]}
+
+
+def test_rows_for_zip_keeps_price_with_nbsp():
+    assert rows_for_zip([dealer('3.3746&nbsp;')], '05048') == [
+        ['05048', 'Irving Oil', '150-299', 3.3746]]
+
+
+def test_rows_for_zip_skips_contact_dealer():
+    assert rows_for_zip([dealer('Contact Bournes')], '05048') == []
+
+
+# Playwright pricing rows (#16)
+
+def test_pricing_row_skips_merged_cell_keeps_normal_row():
+    rows = [['Call for price'], ['Oil', '150-299', '3.37']]
+    assert [r for r in map(parse_pricing_row, rows) if r] == [('150-299', 3.37)]
+
+
+def test_pricing_row_reads_price_with_stray_characters():
+    assert parse_pricing_row(['Oil ', ' 300+ ', '$3.3746&nbsp;']) == ('300+', 3.3746)
+
+
+def test_pricing_row_skips_other_fuels_and_no_price():
+    assert parse_pricing_row(['Kerosene', '150-299', '4.10']) is None
+    assert parse_pricing_row(['Oil', '150-299', 'Contact Bournes']) is None

@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from csv import reader, writer
 import json
 import os
+import re
 import time
 import urllib.request
 import pytest
@@ -45,6 +46,33 @@ LOCAL_TZ = ZoneInfo('America/New_York')
 def local_today(now: datetime | None = None) -> date:
     """Today's date in Vermont. Pass an aware `now` to fix the clock in tests."""
     return (now or datetime.now(LOCAL_TZ)).astimezone(LOCAL_TZ).date()
+
+
+def parse_price(text):
+    """The price in `text` as a float, or None if it has no number (#6).
+
+    Dealers sometimes leave stray characters around a price, such as
+    '3.3746&nbsp;' or '$3.37'. "Contact Bournes" and the like give None.
+    """
+    m = re.search(r'\d+(?:\.\d+)?', str(text))
+    return float(m.group()) if m else None
+
+
+def parse_pricing_row(cells):
+    """(gallons, price) from one row of a dealer's pricing table, or None to skip it.
+
+    Rows are skipped if they don't have exactly 3 cells (fuel, gallons, price),
+    e.g. one merged "Call for price" cell (#16), aren't oil, or have no price.
+    """
+    if len(cells) != 3:
+        return None
+    fuel, gallons, price = [c.strip() for c in cells]
+    if not fuel.lower().startswith('oil'):
+        return None
+    price = parse_price(price)
+    if price is None:
+        return None
+    return gallons, price
 
 
 class JsonError(Exception):
@@ -98,9 +126,8 @@ def rows_for_zip(dealers, zip_code):
                 # the Playwright path filters on.
                 if not str(p.get('fuel_type_label', '')).strip().lower().startswith('oil'):
                     continue
-                try:
-                    price = float(p['vheat_price'])
-                except (KeyError, TypeError, ValueError):
+                price = parse_price(p.get('vheat_price'))
+                if price is None:
                     # e.g. "Contact Bournes"
                     continue
                 rows.append([zip_code, dealer['name'].strip(), p['gallons'].strip(), price])
@@ -221,14 +248,10 @@ def scrape_with_playwright(page: Page, zip_code, today):
     for dealer in dealers.all():
         name = dealer.locator("h3.co-dealer--name").inner_text().strip()
         for tr in dealer.locator("div.co-dealer--pricing tbody tr").all():
-            fuel, gallons, price = [td.strip() for td in tr.locator("td").all_inner_texts()]
-            if not fuel.lower().startswith('oil'):
+            parsed = parse_pricing_row(tr.locator("td").all_inner_texts())
+            if parsed is None:
                 continue
-            try:
-                price = float(price)
-            except ValueError:
-                # e.g. "Contact Bournes"
-                continue
+            gallons, price = parsed
             rows.append([today, zip_code, name, gallons, price])
     return rows
 
