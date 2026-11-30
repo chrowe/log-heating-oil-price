@@ -71,6 +71,39 @@
   margin-right: 0.5em;
 }
 
+/* The preset that matches the chart's range looks pressed. */
+.range-controls button.active {
+  background: var(--theme-foreground-focus);
+  border-color: var(--theme-foreground-focus);
+  color: var(--theme-background);
+}
+
+/* Controls on the left, "Showing ... Reset zoom" on the right. */
+.range-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+/* Keeps its height when empty, so the chart doesn't jump on zoom. */
+.zoom-status {
+  margin-left: auto;
+  min-height: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--theme-foreground-muted);
+}
+
+.zoom-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--theme-foreground-muted);
+}
+
 .month-medians {
   list-style: none;
   padding: 0;
@@ -135,11 +168,11 @@ ${staleWarning}
   ${dealerCard}
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
-  <div class="card">${rangeControls}${
-    resize((width) => zoomOnBrush(Plot.plot({
+<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
+  <div class="card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${
+    resize((width) => addZoom(Plot.plot({
       title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events. Drag across the chart to zoom in.",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
       width,
       // Set the x range from the chosen range: the average and band need the
       // 29 days before the start, which shouldn't widen the chart.
@@ -165,55 +198,60 @@ ${staleWarning}
           ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
         })))
       ]
-    })))
-  }</div>
+    }), zoomMainRange, resetRange))
+  }${zoomHint()}</div>
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
   }</div>
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
-  <div class="card">${
-    resize((width) => Plot.plot({
+<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
+  <div class="card">${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}${
+    resize((width) => addZoom(Plot.plot({
       title: "Price by dealer",
       subtitle: "Energy Co-op quotes for 125 gallons, the others for 300. Gaps are days a dealer had no price.",
       width,
+      // Follows the price chart's range, starting no earlier than the first
+      // dealer price so "All" isn't mostly empty.
+      x: {domain: dealerDomain},
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       color: {legend: true},
       marks: [
-        Plot.lineY(dealerChartRows, {x: "date", y: "price", stroke: "label", z: "label"}),
+        Plot.lineY(dealerChartRows, {x: "date", y: "price", stroke: "label", z: "label", clip: true}),
         Plot.dot(dealerRows, {
-          x: "date", y: "price", stroke: "label", r: 2,
+          x: "date", y: "price", stroke: "label", r: 2, clip: true,
           channels: {dealer: "label", gallons: d => shortGallons(d.gallons)},
           tip: {format: {x: formatDate, y: formatPrice, stroke: false, dealer: true, gallons: true}}
         })
       ]
-    }))
-  }</div>
+    }), zoomMainRange, resetRange))
+  }${zoomHint()}</div>
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
-  <div class="card">${
-    resize((width) => Plot.plot({
+<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
+  <div class="card">${zoomStatus(seasonZoom, seasonAxis, resetSeasonZoom, formatSeasonDay)}${
+    resize((width) => addZoom(Plot.plot({
       title: "This season compared with past seasons",
       subtitle: "One line per heating season (July to June). The current season is the thick line.",
       width,
-      x: {type: "utc", domain: [new Date(Date.UTC(2003, 6, 1)), new Date(Date.UTC(2004, 5, 30))], tickFormat: "%b", label: null},
+      // Zooms on its own (the axis is a day of the season, not a date).
+      // Month names only while most of the season is shown.
+      x: {type: "utc", domain: [seasonZoom.start, seasonZoom.end], tickFormat: seasonZoom.end - seasonZoom.start > 100 * 864e5 ? "%b" : "%b %-d", label: null},
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       color: {legend: true},
       marks: [
         Plot.ruleY([0]),
-        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7}),
-        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3}),
+        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7, clip: true}),
+        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3, clip: true}),
         Plot.tip(seasons, Plot.pointer({
           x: "x", y: "price", stroke: "season",
           channels: {season: "season", date: d => formatDate(d.date)},
           format: {x: false, stroke: false, y: formatPrice, season: true, date: true}
         }))
       ]
-    }))
-  }</div>
+    }), zoomSeasons, resetSeasonZoom))
+  }${zoomHint()}</div>
 </div>
 
 <!-- No fixed row height: the cheapest-month card and the chart's key need room. -->
@@ -288,6 +326,7 @@ const dealerRows = dealerSeries(d3.csvParse(
   row => ({date: parseDate(row.date), zip: row.zip, dealer: row.dealer, gallons: row.gallons, price: +row.price})
 ));
 const dealerChartRows = withGaps(dealerRows);
+const firstDealerDate = d3.min(dealerRows, d => d.date);
 const dealerToday = cheapestToday(dealerRows);
 
 // Quoted prices are compared as they are, with the gallons beside each one,
@@ -298,6 +337,13 @@ const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspa
   ${dealerToday.irvingComparison ? html`<p>${dealerToday.irvingComparison}.</p>` : ""}
   <ul class="dealer-quotes">${dealerToday.quotes.map(d => html`<li><span>${d.label}</span><span>${formatPrice(d.price)} · ${shortGallons(d.gallons)}</span></li>`)}</ul>
 </div>`;
+```
+
+```js
+// The dealer chart follows the price chart's range, but starts at the first
+// dealer price when the range begins earlier.
+const dealerStart = firstDealerDate > chartRange.start && firstDealerDate < chartRange.end ? firstDealerDate : chartRange.start;
+const dealerDomain = [dealerStart, chartRange.end];
 ```
 
 ```js
@@ -321,7 +367,7 @@ const percentileCard = last90 === null ? "" : html`<div class="card">
 // saved in this browser, then all the data; the rules are in range.js. Only
 // this cell can assign chartRange.value, so the brush, inputs and buttons
 // call setRange. Other cells see chartRange as the current {start, end}.
-import {brushToRange, initialRange, presetRange, presets, sameRange, searchWithRange, validRange} from "./range.js";
+import {activePreset, brushToRange, initialRange, presetRange, presets, sameRange, searchWithRange, validRange} from "./range.js";
 
 const fullRange = {start: firstDate, end: currentPriceRow.date};
 const savedRangeKey = "chartRange";
@@ -342,6 +388,9 @@ function setRange(range) {
   if (next && !sameRange(next, chartRange.value)) chartRange.value = next;
 }
 const currentRange = () => chartRange.value;
+const resetRange = () => setRange(fullRange);
+// A drag on the price or dealer chart: pixels to whole days.
+const zoomMainRange = (selection, x) => setRange(brushToRange(selection, x.invert, fullRange));
 ```
 
 ```js
@@ -385,29 +434,57 @@ const rangeControls = html`<div class="range-controls">${startInput}${endInput}$
 // an input event, so this doesn't loop back into setRange.
 if (+startInput.value !== +chartRange.start) startInput.value = chartRange.start;
 if (+endInput.value !== +chartRange.end) endInput.value = chartRange.end;
+
+// Mark the preset that matches the range ("All" at the full range), so it's
+// clear which one is on and that "All" goes back to everything.
+const shownPreset = activePreset(chartRange, fullRange);
+presetButtons.querySelectorAll("button").forEach((button, i) => {
+  button.classList.toggle("active", presets[i] === shownPreset);
+  button.setAttribute("aria-pressed", presets[i] === shownPreset);
+});
 ```
 
 ```js
-// Drag across the price chart to zoom to those dates. Plot has no brush, so
-// this puts d3's brush on Plot's SVG and turns pixels into dates with Plot's
-// own x scale. The selection is cleared at once, since the chart then redraws
-// for the new range. A drag narrower than a day does nothing.
-function zoomOnBrush(plot) {
+// Zooming the line charts. Plot has no brush, so addZoom puts d3's brush on
+// Plot's SVG: a drag calls onZoom(selection in pixels, Plot's x scale), and
+// two clicks or taps within 400 ms (a double-click or double-tap) call
+// onReset. Both come through the brush, which takes the pointer over the
+// chart, so mouse and touch work the same. The selection is cleared at once,
+// since the chart redraws for the new range. A drag narrower than a day does
+// nothing (see brushToRange).
+function addZoom(plot, onZoom, onReset) {
   const x = plot.scale("x");
   const y = plot.scale("y");
   // With a title, Plot returns a <figure>; the chart is its <svg>.
   const svg = plot instanceof SVGSVGElement ? plot : plot.querySelector("svg");
   const layer = d3.select(svg).append("g").attr("class", "range-brush");
+  let lastClick = 0;
   const brush = d3.brushX()
     .extent([[Math.min(...x.range), Math.min(...y.range)], [Math.max(...x.range), Math.max(...y.range)]])
-    .on("end", ({selection}) => {
-      if (!selection) return;
+    .on("end", ({selection, sourceEvent}) => {
+      if (!sourceEvent) return; // our own brush.clear below
+      if (!selection) {
+        // A click or tap without a drag.
+        const now = Date.now();
+        if (now - lastClick < 400) { lastClick = 0; onReset(); } else lastClick = now;
+        return;
+      }
       layer.call(brush.clear);
-      setRange(brushToRange(selection, x.invert, fullRange));
+      onZoom(selection, x);
     });
   layer.call(brush);
   return plot;
 }
+
+// "Showing <start> – <end>" and a Reset zoom button, at the chart's top
+// right, only while zoomed in.
+function zoomStatus(range, full, reset, format) {
+  const zoomed = !sameRange(range, full);
+  return html`<div class="zoom-status">${zoomed ? html`<span>Showing ${format(range.start)} – ${format(range.end)}</span><button type="button" onclick=${reset}>Reset zoom</button>` : ""}</div>`;
+}
+const zoomHint = () => html`<p class="zoom-hint">Drag across the chart to zoom in. Double-click or double-tap it to zoom back out.</p>`;
+const formatLongDay = d3.utcFormat("%b %-d, %Y");
+const formatSeasonDay = d3.utcFormat("%b %-d");
 ```
 
 ```js
@@ -511,6 +588,18 @@ const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
   <p><span class="big">${formatChange(lastSeason.change).replace("-", "−")}</span></p>
   <p>${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}, against ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)}</p>
 </div>`;
+```
+
+```js
+// The season chart's own zoom (issue #26): a range on its shared July–June
+// axis, not saved or put in the link, since it isn't a date range.
+const seasonAxis = {start: new Date(Date.UTC(2003, 6, 1)), end: new Date(Date.UTC(2004, 5, 30))};
+const seasonZoom = Mutable(seasonAxis);
+function setSeasonZoom(range) {
+  if (range && !sameRange(range, seasonZoom.value)) seasonZoom.value = range;
+}
+const resetSeasonZoom = () => setSeasonZoom(seasonAxis);
+const zoomSeasons = (selection, x) => setSeasonZoom(brushToRange(selection, x.invert, seasonAxis));
 ```
 
 ---

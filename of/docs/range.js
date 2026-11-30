@@ -130,3 +130,14 @@ export function brushToRange([x0, x1], invert, full) {
 export function sameRange(a, b) {
   return sameDay(a.start, b.start) && sameDay(a.end, b.end);
 }
+
+// The preset whose range matches `range` ("All" at the full range), or null
+// after a drag or typed dates that match none. With less data than a preset,
+// that preset and "All" are the same range; "All" wins.
+export function activePreset(range, full) {
+  if (sameRange(range, full)) return "All";
+  return presets.find(name => {
+    const preset = presetRange(name, full);
+    return preset !== null && sameRange(preset, range);
+  }) ?? null;
+}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {
-  addUTCMonths, brushToRange, clampRange, formatDay, initialRange, parseDay, presetRange,
+  activePreset, addUTCMonths, brushToRange, clampRange, formatDay, initialRange, parseDay, presetRange,
   rangeFromParams, rangeToParams, roundToDay, sameRange, searchWithRange, validRange
 } from "../docs/range.js";
 
@@ -129,4 +129,13 @@ test("brushToRange turns pixels into whole days inside the data", () => {
 test("sameRange compares days", () => {
   assert.equal(sameRange(full, {start: day("2022-01-10"), end: day("2026-11-28")}), true);
   assert.equal(sameRange(full, {start: day("2022-01-11"), end: day("2026-11-28")}), false);
+});
+
+test("activePreset names the preset that matches the range, else null", () => {
+  assert.equal(activePreset(full, full), "All");
+  assert.equal(activePreset(presetRange("3M", full), full), "3M");
+  assert.equal(activePreset({start: day("2026-01-01"), end: day("2026-02-01")}, full), null);
+  // Less data than three months: 3M is the same as All, and All wins.
+  const short = {start: day("2026-11-01"), end: day("2026-11-28")};
+  assert.equal(activePreset(short, short), "All");
 });
