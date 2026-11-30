@@ -51,6 +51,38 @@
   max-width: none;
 }
 
+.month-medians {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.25rem;
+}
+
+.month-medians li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-medians li.cheapest {
+  background: color-mix(in srgb, var(--theme-foreground-focus) 25%, transparent);
+  font-weight: 600;
+}
+
+.box-key {
+  margin-top: 0.5rem;
+  color: var(--theme-foreground-muted);
+}
+
+.box-key p {
+  margin: 0.25rem 0 0;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -74,6 +106,7 @@ ${staleWarning}
     <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
+  ${lastSeasonCard}
   ${percentileCard}
   <div class="card">
     <h2>Lowest price ever</h2>
@@ -86,12 +119,31 @@ ${staleWarning}
   <div class="card">${startDateInput}${
     resize((width) => Plot.plot({
       title: "Irving heating oil",
-      subtitle: "price over time",
+      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
       width,
+      // Set the x range from the start date: the average and band need the
+      // 29 days before it, which shouldn't widen the chart.
+      x: {domain: [chartStart, currentPriceRow.date]},
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
-        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", tip: {format: {y: formatPrice}}})
+        Plot.areaY(chartDays, Plot.filter(isShown, Plot.map(
+          {y1: Plot.window(trailing30("min")), y2: Plot.window(trailing30("max"))},
+          {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
+        ))),
+        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
+        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5}))),
+        // Events (issue #35): a dashed rule on the day, labelled at the top,
+        // as in Plot's static annotations examples. Labels in the right half
+        // of the chart go on the left of their rule, so they don't run off the
+        // edge. Every other label sits lower, so neighbouring events (Feb and
+        // Oct 2022) don't overlap on a phone. The halo in the card's colour
+        // keeps the text readable.
+        Plot.ruleX(shownEvents, {x: "date", stroke: "var(--theme-foreground-muted)", strokeDasharray: "4,3"}),
+        ...[false, true].flatMap(right => [0, 1].map(row => Plot.text(shownEvents, {
+          filter: d => inRightHalf(d) === right && eventRow(d) === row,
+          ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
+        })))
       ]
     }))
   }</div>
@@ -119,6 +171,58 @@ ${staleWarning}
       ]
     }))
   }</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "This season compared with past seasons",
+      subtitle: "One line per heating season (July to June). The current season is the thick line.",
+      width,
+      x: {type: "utc", domain: [new Date(Date.UTC(2003, 6, 1)), new Date(Date.UTC(2004, 5, 30))], tickFormat: "%b", label: null},
+      y: {grid: true, label: "$", tickFormat: "$.2f"},
+      color: {legend: true},
+      marks: [
+        Plot.ruleY([0]),
+        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7}),
+        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3}),
+        Plot.tip(seasons, Plot.pointer({
+          x: "x", y: "price", stroke: "season",
+          channels: {season: "season", date: d => formatDate(d.date)},
+          format: {x: false, stroke: false, y: formatPrice, season: true, date: true}
+        }))
+      ]
+    }))
+  }</div>
+</div>
+
+<!-- No fixed row height: the cheapest-month card and the chart's key need room. -->
+<div class="grid grid-cols-1">
+  ${cheapestMonthCard}
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "Price by month, compared with each season's average",
+      subtitle: `Each day's price compared with its heating season's average (July–June), ${seasonRange}. The current season is left out until it ends. 2022 (invasion of Ukraine) and 2026 (Iran war) were unusual.`,
+      width,
+      height: 320,
+      // One letter per month on phones (J A S O N ...), where three-letter
+      // names run into each other.
+      x: {domain: SEASON_MONTHS, label: null, tickFormat: width < 640 ? m => m[0] : undefined},
+      y: {grid: true, label: "vs. season average", tickFormat: "+.0%"},
+      marks: [
+        Plot.ruleY([0]),
+        Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3}),
+        // Hover or tap a month for its three numbers: the median, the middle
+        // half (the box) and the full range (lowest to highest day).
+        Plot.tip(monthMedians, Plot.pointerX({x: "month", y: "median", title: d => [
+          `${fullMonth[d.month]}`,
+          `Median: ${pct(d.median)}`,
+          `Middle half: ${pct(d.q1)} to ${pct(d.q3)}`,
+          `Full range: ${pct(d.min)} to ${pct(d.max)}`
+        ].join("\n")}))
+      ]
+    }))
+  }${boxPlotKey}</div>
 </div>
 
 ```js
@@ -203,7 +307,100 @@ const startDate = Generators.input(startDateInput);
 
 ```js
 // Inputs.date gives null while the field is cleared; show everything then.
-const filteredOil = oil.filter(d => d.date >= (startDate ?? firstDate));
+const chartStart = startDate ?? firstDate;
+const filteredOil = oil.filter(d => d.date >= chartStart);
+```
+
+```js
+// 30-day average and min–max band on the price chart (issue #33). Each day
+// uses itself and the 29 days before it. everyDay adds a blank row for each
+// day with no price, so 30 rows are 30 days, and strict: false makes Plot skip
+// the blanks. A window with no prices at all leaves a gap.
+import {everyDay, forWindow} from "./average.js";
+
+const allDays = everyDay(oil);
+const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
+```
+
+```js
+// Work out the windows on days from 29 days before the start date, then
+// draw only the days from the start date on (Plot.filter runs after the window).
+const chartDays = forWindow(allDays, chartStart, 30);
+const isShown = d => d.date >= chartStart;
+```
+
+```js
+// Major events on the price chart (issue #35), kept by hand in data/events.csv.
+// Only events inside the chart's date range are drawn.
+import {eventsInRange, parseEvents} from "./events.js";
+
+const events = parseEvents(await FileAttachment("data/events.csv").csv());
+const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
+const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
+const inRightHalf = d => d.date > chartMiddle;
+const eventRow = d => shownEvents.indexOf(d) % 2;
+const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
+```
+
+```js
+// Which months are usually cheapest? (issue #34). Each day's price relative to
+// its heating season's average, so the 2022 and 2026 spikes don't swamp the
+// pattern. Only complete seasons with at least 30 priced days are used.
+import {SEASON_MONTHS, monthSummary, relativeToSeason} from "./months.js";
+
+const {rows: monthRows, seasons: monthSeasons} = relativeToSeason(oil);
+const seasonCount = monthSeasons.length;
+const seasonRange = seasonCount === 0 ? "no complete seasons yet"
+  : seasonCount === 1 ? monthSeasons[0].label
+  : `${monthSeasons[0].label} to ${monthSeasons[seasonCount - 1].label}`;
+
+// The card above the chart: the month with the lowest median, and every
+// month's median so the others can be compared at a glance.
+const {months: monthMedians, cheapest: cheapestMonth} = monthSummary(monthRows);
+const formatRelative = d3.format("+.0%");
+const pct = v => formatRelative(v).replace("-", "−");
+const fullMonth = {Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June"};
+const cheapestMonthCard = cheapestMonth === null ? "" : html`<div class="card">
+  <h2>Cheapest month</h2>
+  <p><span class="big">${fullMonth[cheapestMonth.month]}</span></p>
+  <p>A typical day in ${fullMonth[cheapestMonth.month]} is ${d3.format(".0%")(Math.abs(cheapestMonth.median))} ${cheapestMonth.median < 0 ? "below" : "above"} its season's average price (median, ${seasonRange}). Every month's median:</p>
+  <ol class="month-medians">${monthMedians.map(m => html`<li class=${m === cheapestMonth ? "cheapest" : ""}><span>${m.month}</span><span>${formatRelative(m.median).replace("-", "−")}</span></li>`)}</ol>
+</div>`;
+
+// How to read the box plot, drawn in the same colours as the chart.
+const boxPlotKey = html`<div class="box-key">
+  <svg width="300" height="104" viewBox="0 0 300 104" role="img" aria-label="How to read each box">
+    <circle cx="14" cy="8" r="3" fill="none" stroke="currentColor"/>
+    <line x1="14" y1="20" x2="14" y2="98" stroke="currentColor"/>
+    <rect x="4" y="38" width="20" height="40" fill="var(--theme-foreground-focus)" fill-opacity="0.3"/>
+    <line x1="4" y1="62" x2="24" y2="62" stroke="currentColor" stroke-width="2"/>
+    <g font-size="12" fill="currentColor">
+      <text x="36" y="12">Dot: an unusual day, far from the rest</text>
+      <text x="36" y="32">Thin line: the range of the other days</text>
+      <text x="36" y="50">Box: the middle half of days</text>
+      <text x="36" y="66">Middle line: the typical day (median)</text>
+    </g>
+  </svg>
+  <p>0% is the season's average price. −10% means 10% cheaper than that season's average.</p>
+</div>`;
+```
+
+```js
+// Season-over-season comparison (issue #31). Each season runs July to June and
+// is drawn on a shared July–June axis. Seasons with only a few prices (before
+// 2022–23) are left out.
+import {sameDayLastSeason, seasonRows} from "./seasons.js";
+
+const seasons = seasonRows(oil);
+const lastSeason = sameDayLastSeason(oil);
+const formatChange = d3.format("+.0%");
+// Card at the top of the page: the latest price against the same day last
+// season (issue #31).
+const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
+  <h2>Same day last season</h2>
+  <p><span class="big">${formatChange(lastSeason.change).replace("-", "−")}</span></p>
+  <p>${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}, against ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)}</p>
+</div>`;
 ```
 
 ---
