@@ -51,6 +51,38 @@
   max-width: none;
 }
 
+.month-medians {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
+  gap: 0.25rem;
+}
+
+.month-medians li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-medians li.cheapest {
+  background: color-mix(in srgb, var(--theme-foreground-focus) 25%, transparent);
+  font-weight: 600;
+}
+
+.box-key {
+  margin-top: 0.5rem;
+  color: var(--theme-foreground-muted);
+}
+
+.box-key p {
+  margin: 0.25rem 0 0;
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -136,25 +168,25 @@ ${staleWarning}
   }</div>
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+<!-- No fixed row height: the cheapest-month card and the chart's key need room. -->
+<div class="grid grid-cols-1">
+  ${cheapestMonthCard}
   <div class="card">${
     resize((width) => Plot.plot({
-      title: "Which months are usually cheapest?",
-      subtitle: `Each day's price vs. its heating season's average (July–June), ${seasonRange}; the current season is left out until it ends. Only ${seasonCount} seasons, so a tendency, not a rule. 2022 (invasion of Ukraine) and 2026 (Iran war) were unusual.`,
+      title: "Price by month, compared with each season's average",
+      subtitle: `Each day's price compared with its heating season's average (July–June), ${seasonRange}. The current season is left out until it ends. 2022 (invasion of Ukraine) and 2026 (Iran war) were unusual.`,
       width,
-      // Shorter on phones, where the subtitle wraps onto more lines, so the
-      // month labels still fit in the card's fixed height.
-      height: width < 640 ? 250 : 360,
+      height: 320,
       // One letter per month on phones (J A S O N ...), where three-letter
       // names run into each other.
-      x: {domain: SEASON_MONTHS, label: null, tickFormat: width < 640 ? m => m[0] : null},
+      x: {domain: SEASON_MONTHS, label: null, tickFormat: width < 640 ? m => m[0] : undefined},
       y: {grid: true, label: "vs. season average", tickFormat: "+.0%"},
       marks: [
         Plot.ruleY([0]),
         Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3})
       ]
     }))
-  }</div>
+  }${boxPlotKey}</div>
 </div>
 
 ```js
@@ -277,13 +309,42 @@ const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "t
 // Which months are usually cheapest? (issue #34). Each day's price relative to
 // its heating season's average, so the 2022 and 2026 spikes don't swamp the
 // pattern. Only complete seasons with at least 30 priced days are used.
-import {SEASON_MONTHS, relativeToSeason} from "./months.js";
+import {SEASON_MONTHS, monthSummary, relativeToSeason} from "./months.js";
 
 const {rows: monthRows, seasons: monthSeasons} = relativeToSeason(oil);
 const seasonCount = monthSeasons.length;
 const seasonRange = seasonCount === 0 ? "no complete seasons yet"
   : seasonCount === 1 ? monthSeasons[0].label
   : `${monthSeasons[0].label} to ${monthSeasons[seasonCount - 1].label}`;
+
+// The card above the chart: the month with the lowest median, and every
+// month's median so the others can be compared at a glance.
+const {months: monthMedians, cheapest: cheapestMonth} = monthSummary(monthRows);
+const formatRelative = d3.format("+.0%");
+const fullMonth = {Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June"};
+const cheapestMonthCard = cheapestMonth === null ? "" : html`<div class="card">
+  <h2>Cheapest month</h2>
+  <p><span class="big">${fullMonth[cheapestMonth.month]}</span></p>
+  <p>A typical day in ${fullMonth[cheapestMonth.month]} is ${d3.format(".0%")(Math.abs(cheapestMonth.median))} ${cheapestMonth.median < 0 ? "below" : "above"} its season's average price (median, ${seasonRange}). Every month's median:</p>
+  <ol class="month-medians">${monthMedians.map(m => html`<li class=${m === cheapestMonth ? "cheapest" : ""}><span>${m.month}</span><span>${formatRelative(m.median).replace("-", "−")}</span></li>`)}</ol>
+</div>`;
+
+// How to read the box plot, drawn in the same colours as the chart.
+const boxPlotKey = html`<div class="box-key">
+  <svg width="300" height="104" viewBox="0 0 300 104" role="img" aria-label="How to read each box">
+    <circle cx="14" cy="8" r="3" fill="none" stroke="currentColor"/>
+    <line x1="14" y1="20" x2="14" y2="98" stroke="currentColor"/>
+    <rect x="4" y="38" width="20" height="40" fill="var(--theme-foreground-focus)" fill-opacity="0.3"/>
+    <line x1="4" y1="62" x2="24" y2="62" stroke="currentColor" stroke-width="2"/>
+    <g font-size="12" fill="currentColor">
+      <text x="36" y="12">Dot: an unusual day, far from the rest</text>
+      <text x="36" y="32">Thin line: the range of the other days</text>
+      <text x="36" y="50">Box: the middle half of days</text>
+      <text x="36" y="66">Middle line: the typical day (median)</text>
+    </g>
+  </svg>
+  <p>0% is the season's average price. −10% means 10% cheaper than that season's average.</p>
+</div>`;
 ```
 
 ---

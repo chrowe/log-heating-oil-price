@@ -87,3 +87,19 @@ test("one row per date: a repeated date uses the later row", () => {
 test("no rows gives nothing", () => {
   assert.deepEqual(relativeToSeason([]), {rows: [], seasons: []});
 });
+
+test("monthSummary gives medians in July–June order and the cheapest month", async () => {
+  const {monthSummary} = await import("../docs/months.js");
+  const rows = [
+    {month: "Jan", relative: 0.1}, {month: "Jan", relative: 0.3},
+    {month: "Jul", relative: -0.2}, {month: "Jul", relative: -0.1}, {month: "Jul", relative: 0.0},
+    {month: "Mar", relative: 0.05}
+  ];
+  const {months, cheapest} = monthSummary(rows);
+  assert.deepEqual(months.map(m => m.month), ["Jul", "Jan", "Mar"]);
+  assert.ok(Math.abs(months[1].median - 0.2) < 1e-12);
+  assert.ok(Math.abs(months[0].q1 - -0.15) < 1e-12);
+  assert.ok(Math.abs(months[0].q3 - -0.05) < 1e-12);
+  assert.equal(cheapest.month, "Jul");
+  assert.equal(monthSummary([]).cheapest, null);
+});

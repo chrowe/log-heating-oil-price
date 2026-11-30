@@ -73,3 +73,30 @@ export function relativeToSeason(rows, {minDays = MIN_SEASON_DAYS} = {}) {
   out.sort((a, b) => a.date - b.date);
   return {rows: out, seasons};
 }
+
+// The value at quantile p of sorted numbers, interpolating between neighbours
+// (the same method as d3.quantile, which Plot's box plot uses).
+function quantileSorted(sorted, p) {
+  const i = (sorted.length - 1) * p;
+  const lo = Math.floor(i);
+  const hi = Math.min(lo + 1, sorted.length - 1);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
+}
+
+// For the "cheapest month" card: each month's median, lower quartile and
+// upper quartile of `relative`, in July–June order, plus the month with the
+// lowest median. Months with no rows are left out. Returns
+// {months: [{month, median, q1, q3, days}], cheapest} (cheapest is null when
+// there are no rows).
+export function monthSummary(rows) {
+  const byMonth = new Map(SEASON_MONTHS.map(m => [m, []]));
+  for (const d of rows) byMonth.get(d.month)?.push(d.relative);
+  const months = SEASON_MONTHS
+    .filter(m => byMonth.get(m).length > 0)
+    .map(m => {
+      const values = byMonth.get(m).sort((a, b) => a - b);
+      return {month: m, median: quantileSorted(values, 0.5), q1: quantileSorted(values, 0.25), q3: quantileSorted(values, 0.75), days: values.length};
+    });
+  const cheapest = months.length === 0 ? null : months.reduce((a, b) => (b.median < a.median ? b : a));
+  return {months, cheapest};
+}
