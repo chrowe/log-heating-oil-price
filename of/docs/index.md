@@ -491,6 +491,7 @@ const boxPlotKey = html`<div class="box-key">
     </g>
   </svg>
   <p>0% is the season's average price. −10% means 10% cheaper than that season's average.</p>
+  <p>A day counts as unusual when it is more than 1.5 times the box's height above or below the box (Tukey's rule); the thin line stops at the furthest day inside that limit. See <a href="https://observablehq.com/plot/marks/box" target="_blank">Observable Plot's box mark</a> and <a href="https://en.wikipedia.org/wiki/Box_plot" target="_blank">Box plot on Wikipedia</a>.</p>
 </div>`;
 ```
 

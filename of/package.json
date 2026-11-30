@@ -17,5 +17,14 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "overrides": {
+    "@observablehq/framework": {
+      "glob": "^14.0.2",
+      "esbuild": "^0.28.1",
+      "@rollup/plugin-commonjs": {
+        "glob": "^8.1.0"
+      }
+    }
   }
 }
