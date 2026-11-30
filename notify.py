@@ -21,12 +21,19 @@ title with the alert, adds a line about it, and is sent at high priority:
     every later day under it gets a reminder line at normal priority),
   - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv).
 
+Quiet days (issue #5): no notification when the price has moved less than 1%
+since the last day that was notified (so weekends and tiny moves are skipped,
+but a slow drift still gets through), unless there's an alert or a Playwright
+fallback note. The last notified day is worked out by replaying the CSV, so
+no state is kept. --always sends anyway (notify.yml's test sends use it).
+
 With --failure it sends a high-priority alert that the scrape failed instead
 (issue #38). Tapping it opens the failed run's log.
 
 Usage:
   python notify.py                      # send
   python notify.py --dry-run            # print the message instead
+  python notify.py --always             # send even on a quiet day
   python notify.py --failure [--dry-run]
 """
 
@@ -41,6 +48,7 @@ CSV_FILE = 'irving_oil_prices.csv'
 DEALER_FILE = 'oil_prices_by_dealer.csv'
 SCRAPE_LOG = 'scrape_log.csv'
 DEFAULT_SITE_URL = 'https://log-heating-oil-price.pages.dev/'
+MIN_CHANGE = 0.01  # 1%: smaller moves since the last notification are skipped
 PERIODS = [(1, '1 day'), (7, '7 days'), (30, '30 days')]
 
 
@@ -250,6 +258,42 @@ def with_alerts(title, body, alerts):
     return title, body, bool(high)
 
 
+def last_notified(rows, min_change=MIN_CHANGE):
+    """(date, price) of the last day before the latest that was notified.
+
+    Replays the CSV: the first day is notified, then each day whose price
+    moved at least `min_change` from the last notified price. Alerts aren't
+    replayed, so a day notified only for an alert doesn't count; that only
+    makes the next notification come a little sooner.
+    """
+    base = rows[0]
+    for day in rows[1:-1]:
+        if abs(day[1] - base[1]) >= min_change * base[1]:
+            base = day
+    return base
+
+
+def is_quiet(rows, min_change=MIN_CHANGE):
+    """True if the latest price moved less than `min_change` since the last
+    notified day."""
+    if len(rows) < 2:
+        return False
+    _, base = last_notified(rows, min_change)
+    return abs(rows[-1][1] - base) < min_change * base
+
+
+def since_line(rows, min_change=MIN_CHANGE):
+    """"Since 2026-11-24: ▼ ..." when the last notified day isn't the day
+    before, so small daily moves that add up are visible. Else None."""
+    if len(rows) < 3:
+        return None
+    day, base = last_notified(rows, min_change)
+    if day == rows[-2][0]:
+        return None
+    text, _ = format_change(rows[-1][1], base)
+    return f'Since {day.isoformat()}: {text}'
+
+
 def run_url():
     """Link to this GitHub Actions run, or None outside Actions."""
     server = os.environ.get('GITHUB_SERVER_URL')
@@ -309,14 +353,23 @@ def main(argv):
     title, body, tag = build_message(rows)
     alerts = find_alerts(rows, read_dealers(), read_target(os.environ.get('TARGET_PRICE')))
     title, body, high = with_alerts(title, body, alerts)
+    since = since_line(rows)
+    if since:
+        body = f'{body}\n{since}' if body else since
     note = fallback_note(rows[-1][0])
     if note:
         body = f'{body}\n{note}' if body else note
+    quiet = is_quiet(rows) and not alerts and not note and '--always' not in argv
     if '--dry-run' in argv:
         print(title)
         print(body)
         if high:
             print('(high priority)')
+        if quiet:
+            print('(quiet day: less than 1% change since the last notification, so nothing would be sent)')
+        return
+    if quiet:
+        print('Price moved less than 1% since the last notification; skipping')
         return
     if not os.environ.get('NTFY_TOPIC'):
         print('NTFY_TOPIC not set; skipping notification')

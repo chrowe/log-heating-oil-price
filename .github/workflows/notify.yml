@@ -23,7 +23,8 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v7
     - name: Preview message
-      run: python3 notify.py --dry-run
+      run: python3 notify.py --dry-run --always
     - name: Send ntfy notification
       if: ${{ env.NTFY_TOPIC != '' }}
-      run: python3 notify.py
+      # --always: this workflow is for test sends, so send even on a quiet day.
+      run: python3 notify.py --always

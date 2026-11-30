@@ -2,7 +2,7 @@ from datetime import date
 
 from notify import (build_failure_message, build_message, dealer_changes, find_alerts,
                     new_low, read_dealers, read_prices, read_target, under_target,
-                    with_alerts)
+                    is_quiet, last_notified, since_line, with_alerts)
 
 
 def test_read_prices_keeps_last_row_per_date(tmp_path):
@@ -122,3 +122,34 @@ def test_alert_leads_the_title_and_body():
     assert new_title.startswith('New 30-day low: $4.400/gal')
     assert new_body.splitlines()[:2] == ['New 30-day low: lowest since records began', 'Under your $4.50 target']
     assert high
+
+
+# Quiet days (issue #5)
+
+def test_no_change_is_quiet():
+    rows = prices(('2026-11-27', 4.40), ('2026-11-28', 4.40), ('2026-11-29', 4.40))
+    assert is_quiet(rows)
+
+
+def test_a_move_under_1_percent_is_quiet_and_1_percent_is_not():
+    assert is_quiet(prices(('2026-11-28', 4.00), ('2026-11-29', 4.039)))
+    assert not is_quiet(prices(('2026-11-28', 4.00), ('2026-11-29', 4.04)))
+    assert not is_quiet(prices(('2026-11-28', 4.00), ('2026-11-29', 3.96)))
+
+
+def test_small_moves_add_up_from_the_last_notified_day():
+    # Each day moves 0.5%, so 11-29 is quiet but 11-30 is 1% below 11-28.
+    rows = prices(('2026-11-28', 4.00), ('2026-11-29', 3.98), ('2026-11-30', 3.96))
+    assert is_quiet(rows[:2])
+    assert not is_quiet(rows)
+    assert last_notified(rows) == (date(2026, 11, 28), 4.00)
+    assert since_line(rows) == 'Since 2026-11-28: ▼ $0.040 (-1.0%)'
+
+
+def test_no_since_line_when_the_day_before_was_notified():
+    rows = prices(('2026-11-28', 4.00), ('2026-11-29', 4.10), ('2026-11-30', 4.20))
+    assert since_line(rows) is None
+
+
+def test_first_day_is_not_quiet():
+    assert not is_quiet(prices(('2026-11-30', 4.40)))
