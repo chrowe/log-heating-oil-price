@@ -51,10 +51,6 @@
   max-width: none;
 }
 
-.season-summary {
-  margin: 0.5rem 0 0;
-}
-
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -78,6 +74,7 @@ ${staleWarning}
     <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
+  ${lastSeasonCard}
   ${percentileCard}
   <div class="card">
     <h2>Lowest price ever</h2>
@@ -160,7 +157,7 @@ ${staleWarning}
         }))
       ]
     }))
-  }${seasonSummary}</div>
+  }</div>
 </div>
 
 ```js
@@ -288,7 +285,13 @@ import {sameDayLastSeason, seasonRows} from "./seasons.js";
 const seasons = seasonRows(oil);
 const lastSeason = sameDayLastSeason(oil);
 const formatChange = d3.format("+.0%");
-const seasonSummary = lastSeason === null ? "" : html`<p class="season-summary">Latest: ${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}. Same day last season: ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)} (${formatChange(lastSeason.change)}).</p>`;
+// Card at the top of the page: the latest price against the same day last
+// season (issue #31).
+const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
+  <h2>Same day last season</h2>
+  <p><span class="big">${formatChange(lastSeason.change).replace("-", "−")}</span></p>
+  <p>${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}, against ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)}</p>
+</div>`;
 ```
 
 ---
