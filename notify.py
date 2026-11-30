@@ -12,6 +12,14 @@ Optional env vars:
   NTFY_SERVER  ntfy server (default https://ntfy.sh)
   NTFY_TOKEN   access token, for reserved topics or self-hosted servers
   SITE_URL     page opened when the notification is tapped
+  TARGET_PRICE alert when the Irving price drops below this, e.g. 4.25
+
+Alerts (issue #5): on a day worth acting on, the same notification starts its
+title with the alert, adds a line about it, and is sent at high priority:
+  - a new 30-day low (lower than every price in the 30 days before it),
+  - the price crossing below TARGET_PRICE (an Actions repository variable;
+    every later day under it gets a reminder line at normal priority),
+  - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv).
 
 With --failure it sends a high-priority alert that the scrape failed instead
 (issue #38). Tapping it opens the failed run's log.
@@ -30,6 +38,7 @@ import urllib.request
 from datetime import date, timedelta
 
 CSV_FILE = 'irving_oil_prices.csv'
+DEALER_FILE = 'oil_prices_by_dealer.csv'
 SCRAPE_LOG = 'scrape_log.csv'
 DEFAULT_SITE_URL = 'https://log-heating-oil-price.pages.dev/'
 PERIODS = [(1, '1 day'), (7, '7 days'), (30, '30 days')]
@@ -116,6 +125,131 @@ def build_message(rows):
     return title, '\n'.join(lines), tag
 
 
+def new_low(rows, days=30):
+    """An alert if the latest price is below every price in the `days` before it.
+
+    A price that stays at the low the next day isn't lower than that low, so
+    it alerts once. No alert if there are no prices in the window.
+    """
+    today, current = rows[-1]
+    window = [p for d, p in rows[:-1] if today - timedelta(days=days) <= d < today]
+    if not window or current >= min(window):
+        return None
+    return {'title': f'New {days}-day low',
+            'line': f'New {days}-day low: lowest since {format_day(last_price_at_or_below(rows, current))}',
+            'high': True}
+
+
+def last_price_at_or_below(rows, price):
+    """The day before the latest one when the price was last this low, or None."""
+    for d, p in reversed(rows[:-1]):
+        if p <= price:
+            return d
+    return None
+
+
+def format_day(day):
+    return day.isoformat() if day else 'records began'
+
+
+def read_target(value):
+    """TARGET_PRICE as a float, or None if it's unset or not a number."""
+    try:
+        target = float(value)
+    except (TypeError, ValueError):
+        return None
+    return target if target > 0 else None
+
+
+def under_target(rows, target):
+    """An alert on the day the price crosses below `target`, a reminder after."""
+    if target is None:
+        return None
+    current = rows[-1][1]
+    if current >= target:
+        return None
+    crossed = len(rows) < 2 or rows[-2][1] >= target
+    return {'title': f'Under your ${target:.2f} target',
+            'line': f'Under your ${target:.2f} target',
+            'high': crossed}
+
+
+def read_dealers(path=DEALER_FILE):
+    """{zip: {date: {dealer: (price, gallons)}}}, the last row winning per day."""
+    by_zip = {}
+    try:
+        with open(path, newline='') as f:
+            for r in csv.DictReader(f):
+                if not r.get('price'):
+                    continue
+                day = date.fromisoformat(r['date'])
+                by_zip.setdefault(r['zip'], {}).setdefault(day, {})[r['dealer']] = (float(r['price']), r.get('gallons', ''))
+    except FileNotFoundError:
+        return {}
+    return by_zip
+
+
+def cheapest(quotes):
+    """The dealers tied for the lowest price, and that price."""
+    low = min(p for p, _ in quotes.values())
+    return {d for d, (p, _) in quotes.items() if p == low}, low
+
+
+def quote_text(dealer, price, gallons):
+    # Energy Co-op quotes for 125 gallons, the others for 300, so say so when
+    # a quote isn't for 300.
+    note = '' if not gallons or gallons.startswith('300') else f' for {gallons.replace(" gallons", " gal")}'
+    return f'{dealer} ${price:.3f}{note}'
+
+
+def dealer_changes(by_zip, today):
+    """An alert if, in any zip, today's cheapest dealer wasn't cheapest last time.
+
+    Compares `today` with the previous day that zip had prices. Ties count: if
+    a dealer that was cheapest is still tied for cheapest, nothing changed.
+    Nothing if the dealer file has no prices for `today`.
+    """
+    lines = []
+    for zip_code in sorted(by_zip):
+        days = by_zip[zip_code]
+        if today not in days:
+            continue
+        earlier = [d for d in days if d < today]
+        if not earlier:
+            continue
+        before = days[max(earlier)]
+        now_cheapest, _ = cheapest(days[today])
+        was_cheapest, _ = cheapest(before)
+        if now_cheapest & was_cheapest:
+            continue
+        new = sorted(now_cheapest)[0]
+        old = sorted(was_cheapest)[0]
+        lines.append(f'{zip_code}: {quote_text(new, *days[today][new])} is now cheapest '
+                     f'(was {quote_text(old, *before[old])})')
+    if not lines:
+        return None
+    return {'title': 'Cheapest dealer changed', 'line': '\n'.join(lines), 'high': True}
+
+
+def find_alerts(rows, by_zip, target):
+    """Alerts for the latest day, in title order (issue #5)."""
+    found = [new_low(rows), under_target(rows, target), dealer_changes(by_zip, rows[-1][0])]
+    return [a for a in found if a]
+
+
+def with_alerts(title, body, alerts):
+    """Add alert lines above the changes, and lead the title with the first
+    alert that is high priority. Returns (title, body, high)."""
+    if not alerts:
+        return title, body, False
+    lines = '\n'.join(a['line'] for a in alerts)
+    body = f'{lines}\n{body}' if body else lines
+    high = [a for a in alerts if a['high']]
+    if high:
+        title = title.replace('Heating oil', high[0]['title'], 1)
+    return title, body, bool(high)
+
+
 def run_url():
     """Link to this GitHub Actions run, or None outside Actions."""
     server = os.environ.get('GITHUB_SERVER_URL')
@@ -173,17 +307,22 @@ def main(argv):
         return
     rows = read_prices()
     title, body, tag = build_message(rows)
+    alerts = find_alerts(rows, read_dealers(), read_target(os.environ.get('TARGET_PRICE')))
+    title, body, high = with_alerts(title, body, alerts)
     note = fallback_note(rows[-1][0])
     if note:
         body = f'{body}\n{note}' if body else note
     if '--dry-run' in argv:
         print(title)
         print(body)
+        if high:
+            print('(high priority)')
         return
     if not os.environ.get('NTFY_TOPIC'):
         print('NTFY_TOPIC not set; skipping notification')
         return
-    send(title, body, tag)
+    # 4 = high, as for the failure alert.
+    send(title, body, tag, priority=4 if high else None)
 
 
 if __name__ == '__main__':

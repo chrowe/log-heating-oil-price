@@ -1,6 +1,8 @@
 from datetime import date
 
-from notify import build_failure_message, build_message, read_prices
+from notify import (build_failure_message, build_message, dealer_changes, find_alerts,
+                    new_low, read_dealers, read_prices, read_target, under_target,
+                    with_alerts)
 
 
 def test_read_prices_keeps_last_row_per_date(tmp_path):
@@ -33,3 +35,90 @@ def test_failure_message_outside_actions(monkeypatch):
     _, body, _, click = build_failure_message()
     assert click is None
     assert 'Run script' in body
+
+
+# Alerts (issue #5)
+
+def prices(*pairs):
+    return [(date.fromisoformat(d), p) for d, p in pairs]
+
+
+def test_new_30_day_low_alerts_once():
+    rows = prices(('2026-10-20', 4.20), ('2026-11-01', 4.60), ('2026-11-15', 4.50), ('2026-11-29', 4.40))
+    alert = new_low(rows)
+    assert alert['title'] == 'New 30-day low'
+    assert alert['high']
+    assert 'lowest since 2026-10-20' in alert['line']
+    # The next day at the same price isn't a new low.
+    assert new_low(rows + prices(('2026-11-30', 4.40))) is None
+
+
+def test_new_low_ignores_prices_older_than_30_days():
+    # 4.20 is 31 days before, so 4.40 is still the lowest in the window.
+    rows = prices(('2026-10-30', 4.20), ('2026-11-15', 4.50), ('2026-11-30', 4.40))
+    assert new_low(rows) is not None
+    assert new_low(prices(('2026-11-30', 4.40))) is None
+
+
+def test_target_crossing_is_high_priority_then_a_reminder():
+    crossing = prices(('2026-11-28', 4.60), ('2026-11-29', 4.40))
+    alert = under_target(crossing, 4.50)
+    assert alert == {'title': 'Under your $4.50 target', 'line': 'Under your $4.50 target', 'high': True}
+    staying = crossing + prices(('2026-11-30', 4.40))
+    assert under_target(staying, 4.50)['high'] is False
+    assert under_target(crossing, None) is None
+    assert under_target(prices(('2026-11-29', 4.60)), 4.50) is None
+
+
+def test_read_target():
+    assert read_target('4.25') == 4.25
+    assert read_target(None) is None
+    assert read_target('') is None
+    assert read_target('cheap') is None
+
+
+def write_dealers(tmp_path, text):
+    path = tmp_path / 'dealers.csv'
+    path.write_text('date,zip,dealer,gallons,price\n' + text)
+    return read_dealers(path)
+
+
+def test_cheapest_dealer_change_names_both_dealers(tmp_path):
+    by_zip = write_dealers(tmp_path, (
+        '2026-11-28,05602,Irving Oil,300 gallons,4.402\n'
+        '2026-11-28,05602,Energy Co-op of Vermont,125 gallons,4.7\n'
+        '2026-11-30,05602,Irving Oil,300 gallons,4.50\n'
+        '2026-11-30,05602,Energy Co-op of Vermont,125 gallons,4.45\n'
+        '2026-11-30,05048,Irving Oil,300 gallons,4.50\n'))
+    alert = dealer_changes(by_zip, date(2026, 11, 30))
+    assert alert['title'] == 'Cheapest dealer changed'
+    assert alert['line'] == ('05602: Energy Co-op of Vermont $4.450 for 125 gal is now cheapest '
+                             '(was Irving Oil $4.402)')
+
+
+def test_no_dealer_alert_when_cheapest_is_unchanged_or_tied(tmp_path):
+    by_zip = write_dealers(tmp_path, (
+        '2026-11-29,05602,Irving Oil,300 gallons,4.40\n'
+        '2026-11-29,05602,Trono Fuels,300 gallons,4.90\n'
+        '2026-11-30,05602,Irving Oil,300 gallons,4.40\n'
+        '2026-11-30,05602,Trono Fuels,300 gallons,4.40\n'))
+    assert dealer_changes(by_zip, date(2026, 11, 30)) is None
+    # A dealer file without today's prices doesn't alert.
+    assert dealer_changes(by_zip, date(2026, 12, 1)) is None
+
+
+def test_normal_day_message_is_unchanged():
+    rows = prices(('2026-11-01', 4.30), ('2026-11-29', 4.40), ('2026-11-30', 4.40))
+    title, body, _ = build_message(rows)
+    assert find_alerts(rows, {}, None) == []
+    assert with_alerts(title, body, []) == (title, body, False)
+
+
+def test_alert_leads_the_title_and_body():
+    rows = prices(('2026-11-28', 4.60), ('2026-11-29', 4.40))
+    title, body, _ = build_message(rows)
+    alerts = find_alerts(rows, {}, 4.50)
+    new_title, new_body, high = with_alerts(title, body, alerts)
+    assert new_title.startswith('New 30-day low: $4.400/gal')
+    assert new_body.splitlines()[:2] == ['New 30-day low: lowest since records began', 'Under your $4.50 target']
+    assert high

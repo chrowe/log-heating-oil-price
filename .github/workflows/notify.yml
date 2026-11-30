@@ -15,6 +15,10 @@ jobs:
     env:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+      # Alert when the Irving price drops below this (issue #5). A repository
+      # variable (Settings > Secrets and variables > Actions > Variables),
+      # not a secret, so it shows in logs. Unset means no target alert.
+      TARGET_PRICE: ${{ vars.TARGET_PRICE }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
