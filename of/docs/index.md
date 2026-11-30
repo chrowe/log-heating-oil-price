@@ -156,10 +156,14 @@ ${staleWarning}
         // Events (issue #35): a dashed rule on the day, labelled at the top,
         // as in Plot's static annotations examples. Labels in the right half
         // of the chart go on the left of their rule, so they don't run off the
-        // edge. The halo in the card's colour keeps the text readable.
+        // edge. Every other label sits lower, so neighbouring events (Feb and
+        // Oct 2022) don't overlap on a phone. The halo in the card's colour
+        // keeps the text readable.
         Plot.ruleX(shownEvents, {x: "date", stroke: "var(--theme-foreground-muted)", strokeDasharray: "4,3"}),
-        Plot.text(shownEvents, {filter: d => !inRightHalf(d), ...eventLabel, textAnchor: "start", dx: 4}),
-        Plot.text(shownEvents, {filter: inRightHalf, ...eventLabel, textAnchor: "end", dx: -4})
+        ...[false, true].flatMap(right => [0, 1].map(row => Plot.text(shownEvents, {
+          filter: d => inRightHalf(d) === right && eventRow(d) === row,
+          ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
+        })))
       ]
     })))
   }</div>
@@ -443,7 +447,8 @@ const events = parseEvents(await FileAttachment("data/events.csv").csv());
 const shownEvents = eventsInRange(events, chartRange.start, chartRange.end);
 const chartMiddle = new Date((+chartRange.start + +chartRange.end) / 2);
 const inRightHalf = d => d.date > chartMiddle;
-const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
+const eventRow = d => shownEvents.indexOf(d) % 2;
+const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
 ```
 
 ```js
