@@ -1,0 +1,35 @@
+/* Styles shared by every page (issue #40). Each page links this file. */
+
+.page-intro {
+  color: var(--theme-foreground-muted);
+}
+
+/* Keeps its height when empty, so the chart doesn't jump on zoom. */
+.zoom-status {
+  margin-left: auto;
+  min-height: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--theme-foreground-muted);
+}
+
+.zoom-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--theme-foreground-muted);
+}
+
+.dealer-quotes {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.dealer-quotes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: none;
+}
