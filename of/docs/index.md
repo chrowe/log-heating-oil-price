@@ -74,6 +74,7 @@ ${staleWarning}
     <h2>Current price <small>(${ageLabel(priceAge)})</small></h2>
     <p><span class="big">${formatPrice(currentPriceRow.price)}</span> on ${formatDate(currentPriceRow.date)}</p>
   </div>
+  ${lastSeasonCard}
   ${percentileCard}
   <div class="card">
     <h2>Lowest price ever</h2>
@@ -131,6 +132,29 @@ ${staleWarning}
           channels: {dealer: "label", gallons: d => shortGallons(d.gallons)},
           tip: {format: {x: formatDate, y: formatPrice, stroke: false, dealer: true, gallons: true}}
         })
+      ]
+    }))
+  }</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 504px;">
+  <div class="card">${
+    resize((width) => Plot.plot({
+      title: "This season compared with past seasons",
+      subtitle: "One line per heating season (July to June). The current season is the thick line.",
+      width,
+      x: {type: "utc", domain: [new Date(Date.UTC(2003, 6, 1)), new Date(Date.UTC(2004, 5, 30))], tickFormat: "%b", label: null},
+      y: {grid: true, label: "$", tickFormat: "$.2f"},
+      color: {legend: true},
+      marks: [
+        Plot.ruleY([0]),
+        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7}),
+        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3}),
+        Plot.tip(seasons, Plot.pointer({
+          x: "x", y: "price", stroke: "season",
+          channels: {season: "season", date: d => formatDate(d.date)},
+          format: {x: false, stroke: false, y: formatPrice, season: true, date: true}
+        }))
       ]
     }))
   }</div>
@@ -250,6 +274,24 @@ const shownEvents = eventsInRange(events, chartStart, currentPriceRow.date);
 const chartMiddle = new Date((+chartStart + +currentPriceRow.date) / 2);
 const inRightHalf = d => d.date > chartMiddle;
 const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "top", dy: 2, lineWidth: 7, fontSize: 11, fill: "currentColor", stroke: "var(--theme-background-alt)", strokeWidth: 4};
+```
+
+```js
+// Season-over-season comparison (issue #31). Each season runs July to June and
+// is drawn on a shared July–June axis. Seasons with only a few prices (before
+// 2022–23) are left out.
+import {sameDayLastSeason, seasonRows} from "./seasons.js";
+
+const seasons = seasonRows(oil);
+const lastSeason = sameDayLastSeason(oil);
+const formatChange = d3.format("+.0%");
+// Card at the top of the page: the latest price against the same day last
+// season (issue #31).
+const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
+  <h2>Same day last season</h2>
+  <p><span class="big">${formatChange(lastSeason.change).replace("-", "−")}</span></p>
+  <p>${formatPrice(lastSeason.latest.price)} on ${formatDate(lastSeason.latest.date)}, against ${formatPrice(lastSeason.before.price)} on ${formatDate(lastSeason.before.date)}</p>
+</div>`;
 ```
 
 ---
