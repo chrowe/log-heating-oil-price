@@ -359,7 +359,8 @@ def main(argv):
     note = fallback_note(rows[-1][0])
     if note:
         body = f'{body}\n{note}' if body else note
-    quiet = is_quiet(rows) and not alerts and not note and '--always' not in argv
+    # A reminder (still under target) doesn't break a quiet day; a high alert does.
+    quiet = is_quiet(rows) and not high and not note and '--always' not in argv
     if '--dry-run' in argv:
         print(title)
         print(body)
