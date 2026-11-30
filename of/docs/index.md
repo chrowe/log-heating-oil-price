@@ -183,7 +183,15 @@ ${staleWarning}
       y: {grid: true, label: "vs. season average", tickFormat: "+.0%"},
       marks: [
         Plot.ruleY([0]),
-        Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3})
+        Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3}),
+        // Hover or tap a month for its three numbers: the median, the middle
+        // half (the box) and the full range (lowest to highest day).
+        Plot.tip(monthMedians, Plot.pointerX({x: "month", y: "median", title: d => [
+          `${fullMonth[d.month]}`,
+          `Median: ${pct(d.median)}`,
+          `Middle half: ${pct(d.q1)} to ${pct(d.q3)}`,
+          `Full range: ${pct(d.min)} to ${pct(d.max)}`
+        ].join("\n")}))
       ]
     }))
   }${boxPlotKey}</div>
@@ -321,6 +329,7 @@ const seasonRange = seasonCount === 0 ? "no complete seasons yet"
 // month's median so the others can be compared at a glance.
 const {months: monthMedians, cheapest: cheapestMonth} = monthSummary(monthRows);
 const formatRelative = d3.format("+.0%");
+const pct = v => formatRelative(v).replace("-", "−");
 const fullMonth = {Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June"};
 const cheapestMonthCard = cheapestMonth === null ? "" : html`<div class="card">
   <h2>Cheapest month</h2>

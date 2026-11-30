@@ -100,6 +100,8 @@ test("monthSummary gives medians in July–June order and the cheapest month", a
   assert.ok(Math.abs(months[1].median - 0.2) < 1e-12);
   assert.ok(Math.abs(months[0].q1 - -0.15) < 1e-12);
   assert.ok(Math.abs(months[0].q3 - -0.05) < 1e-12);
+  assert.equal(months[0].min, -0.2);
+  assert.equal(months[0].max, 0.0);
   assert.equal(cheapest.month, "Jul");
   assert.equal(monthSummary([]).cheapest, null);
 });

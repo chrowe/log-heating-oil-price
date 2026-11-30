@@ -83,11 +83,12 @@ function quantileSorted(sorted, p) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (i - lo);
 }
 
-// For the "cheapest month" card: each month's median, lower quartile and
-// upper quartile of `relative`, in July–June order, plus the month with the
-// lowest median. Months with no rows are left out. Returns
-// {months: [{month, median, q1, q3, days}], cheapest} (cheapest is null when
-// there are no rows).
+// For the "cheapest month" card and the chart's tooltip: each month's median,
+// lower and upper quartile (the middle half), and lowest and highest value of
+// `relative`, in July–June order, plus the month with the lowest median.
+// Months with no rows are left out. Returns
+// {months: [{month, median, q1, q3, min, max, days}], cheapest} (cheapest is
+// null when there are no rows).
 export function monthSummary(rows) {
   const byMonth = new Map(SEASON_MONTHS.map(m => [m, []]));
   for (const d of rows) byMonth.get(d.month)?.push(d.relative);
@@ -95,7 +96,7 @@ export function monthSummary(rows) {
     .filter(m => byMonth.get(m).length > 0)
     .map(m => {
       const values = byMonth.get(m).sort((a, b) => a - b);
-      return {month: m, median: quantileSorted(values, 0.5), q1: quantileSorted(values, 0.25), q3: quantileSorted(values, 0.75), days: values.length};
+      return {month: m, median: quantileSorted(values, 0.5), q1: quantileSorted(values, 0.25), q3: quantileSorted(values, 0.75), min: values[0], max: values[values.length - 1], days: values.length};
     });
   const cheapest = months.length === 0 ? null : months.reduce((a, b) => (b.median < a.median ? b : a));
   return {months, cheapest};
