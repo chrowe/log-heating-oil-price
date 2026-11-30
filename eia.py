@@ -83,9 +83,10 @@ def check(rows):
     """Refuse data that doesn't look right, so a bad download can't wipe the CSV."""
     if len(rows) < 100:
         raise ValueError(f'Only {len(rows)} prices; expected years of weekly data')
-    bad = [r for r in rows if not 1 <= r[2] <= 15]
+    # The series go back to 1990, when heating oil was under $1.
+    bad = [r for r in rows if not 0.25 <= r[2] <= 15]
     if bad:
-        raise ValueError(f'Prices outside $1-$15: {bad[:3]}')
+        raise ValueError(f'Prices outside $0.25-$15: {bad[:3]}')
 
 
 def write_csv(rows, path=CSV_FILE):

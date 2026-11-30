@@ -48,6 +48,8 @@ def test_check_refuses_too_few_or_odd_prices():
     check(rows)
     with pytest.raises(ValueError, match='outside'):
         check(rows + [(date(2026, 1, 1), 'Vermont', 56.2)])
+    # 1990s prices under $1 are fine.
+    check(rows + [(date(1991, 10, 7), 'Vermont', 0.933)])
 
 
 def test_write_csv(tmp_path):
