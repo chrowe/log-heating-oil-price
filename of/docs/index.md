@@ -51,29 +51,6 @@
   max-width: none;
 }
 
-.month-medians {
-  list-style: none;
-  padding: 0;
-  margin: 0.75rem 0 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(4.5rem, 1fr));
-  gap: 0.25rem;
-}
-
-.month-medians li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.2rem 0.4rem;
-  border-radius: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.month-medians li.cheapest {
-  background: color-mix(in srgb, var(--theme-foreground-focus) 25%, transparent);
-  font-weight: 600;
-}
-
 .box-key {
   margin-top: 0.5rem;
   color: var(--theme-foreground-muted);
@@ -197,7 +174,7 @@ ${staleWarning}
   }</div>
 </div>
 
-<!-- No fixed row height: the month list and the chart's key need room. -->
+<!-- No fixed row height: the chart's key needs room. -->
 <div class="grid grid-cols-1">
   <div class="card">${
     resize((width) => Plot.plot({
@@ -222,7 +199,7 @@ ${staleWarning}
         ].join("\n")}))
       ]
     }))
-  }${monthMedianList}${boxPlotKey}</div>
+  }${boxPlotKey}</div>
 </div>
 
 ```js
@@ -354,8 +331,7 @@ const seasonRange = seasonCount === 0 ? "no complete seasons yet"
   : seasonCount === 1 ? monthSeasons[0].label
   : `${monthSeasons[0].label} to ${monthSeasons[seasonCount - 1].label}`;
 
-// A small card in the top row names the month with the lowest median; the
-// chart card lists every month's median so the others can be compared.
+// A small card in the top row names the month with the lowest median.
 const {months: monthMedians, cheapest: cheapestMonth} = monthSummary(monthRows);
 const formatRelative = d3.format("+.0%");
 const pct = v => formatRelative(v).replace("-", "−");
@@ -364,9 +340,6 @@ const cheapestMonthCard = cheapestMonth === null ? "" : html`<div class="card">
   <h2>Cheapest month</h2>
   <p><span class="big">${fullMonth[cheapestMonth.month]}</span></p>
   <p>A typical day is ${d3.format(".0%")(Math.abs(cheapestMonth.median))} ${cheapestMonth.median < 0 ? "below" : "above"} its season's average price (median, ${seasonRange}).</p>
-</div>`;
-const monthMedianList = cheapestMonth === null ? "" : html`<div class="box-key"><p>Each month's median:</p>
-  <ol class="month-medians">${monthMedians.map(m => html`<li class=${m === cheapestMonth ? "cheapest" : ""}><span>${m.month}</span><span>${pct(m.median)}</span></li>`)}</ol>
 </div>`;
 
 // How to read the box plot, drawn in the same colours as the chart.
