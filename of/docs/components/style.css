@@ -33,3 +33,34 @@
   gap: 1rem;
   max-width: none;
 }
+
+/* The menu at the top of every page (header in observablehq.config.ts). */
+.top-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  font-family: var(--sans-serif);
+}
+
+.top-menu-title {
+  font-weight: 700;
+  margin-right: 0.5rem;
+}
+
+.top-menu a {
+  color: var(--theme-foreground-muted);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 2px solid transparent;
+}
+
+.top-menu a:hover {
+  color: var(--theme-foreground);
+}
+
+.top-menu a[aria-current="page"] {
+  color: var(--theme-foreground);
+  font-weight: 600;
+  border-bottom-color: var(--theme-foreground-focus);
+}
