@@ -4,8 +4,6 @@ title: Market
 
 <link rel="stylesheet" href="./components/style.css">
 
-# Market
-
 <p class="page-intro">Irving's price through Eastrise against the market, and every dealer's price in the program, in both zip codes.</p>
 
 ${savingsCards}
