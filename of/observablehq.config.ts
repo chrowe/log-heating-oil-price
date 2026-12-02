@@ -14,7 +14,7 @@ export default {
   sidebar: false,
   header: ({path}) => {
     const links = [["Overview", "/index", "/"], ["Seasons", "/seasons", "/seasons"], ["Market", "/market", "/market"]];
-    return `<nav class="top-menu">${links
+    return `<nav class="top-menu"><a class="top-menu-title" href="/">Oil Prices</a>${links
       .map(([name, page, href]) => `<a href="${href}"${path === page ? ' aria-current="page"' : ""}>${name}</a>`)
       .join("")}</nav>`;
   },
