@@ -15,11 +15,16 @@ jobs:
     env:
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
       NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+      # Alert when the Irving price drops below this (issue #5). A repository
+      # variable (Settings > Secrets and variables > Actions > Variables),
+      # not a secret, so it shows in logs. Unset means no target alert.
+      TARGET_PRICE: ${{ vars.TARGET_PRICE }}
     steps:
     - name: Checkout
       uses: actions/checkout@v7
     - name: Preview message
-      run: python3 notify.py --dry-run
+      run: python3 notify.py --dry-run --always
     - name: Send ntfy notification
       if: ${{ env.NTFY_TOPIC != '' }}
-      run: python3 notify.py
+      # --always: this workflow is for test sends, so send even on a quiet day.
+      run: python3 notify.py --always
