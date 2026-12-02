@@ -1,55 +1,10 @@
+---
+title: Overview
+---
+
+<link rel="stylesheet" href="./components/style.css">
+
 <style>
-
-.hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  font-family: var(--sans-serif);
-  margin: 4rem 0 8rem;
-  text-wrap: balance;
-  text-align: center;
-}
-
-.hero h1 {
-  margin: 2rem 0;
-  max-width: none;
-  font-size: 14vw;
-  font-weight: 900;
-  line-height: 1;
-  background: linear-gradient(30deg, var(--theme-foreground-focus), currentColor);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.hero h2 {
-  margin: 0;
-  max-width: 34em;
-  font-size: 20px;
-  font-style: initial;
-  font-weight: 500;
-  line-height: 1.5;
-  color: var(--theme-foreground-muted);
-}
-
-@media (min-width: 640px) {
-  .hero h1 {
-    font-size: 90px;
-  }
-}
-
-.dealer-quotes {
-  list-style: none;
-  padding: 0;
-  margin: 0.5rem 0 0;
-}
-
-.dealer-quotes li {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  max-width: none;
-}
 
 .range-controls {
   display: flex;
@@ -87,32 +42,6 @@
   gap: 0.5rem 1rem;
 }
 
-/* Keeps its height when empty, so the chart doesn't jump on zoom. */
-.zoom-status {
-  margin-left: auto;
-  min-height: 1.75rem;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.85rem;
-  color: var(--theme-foreground-muted);
-}
-
-.zoom-hint {
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-  color: var(--theme-foreground-muted);
-}
-
-.box-key {
-  margin-top: 0.5rem;
-  color: var(--theme-foreground-muted);
-}
-
-.box-key p {
-  margin: 0.25rem 0 0;
-}
-
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -123,11 +52,7 @@
 
 </style>
 
-<div class="hero">
-  <h1>Eastrise Oil Price</h1>
-  <h2>This is a log of the price of Irving Oil from Eastrise (formerly VSECU)</h2>
-  <a href="https://www.eastrise.com/personal/fuel-buying-program/" target="_blank">Source<span style="display: inline-block; margin-left: 0.25rem;">↗︎</span></a>
-</div>
+<p class="page-intro">Irving Oil's price through Eastrise's fuel buying program (formerly VSECU). <a href="https://www.eastrise.com/personal/fuel-buying-program/" target="_blank">Source ↗︎</a></p>
 
 ${staleWarning}
 
@@ -184,96 +109,21 @@ ${staleWarning}
   }</div>
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
-  <div class="card">${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}${
-    resize((width) => addZoom(Plot.plot({
-      title: "Price by dealer",
-      subtitle: "Energy Co-op quotes for 125 gallons, the others for 300. Gaps are days a dealer had no price.",
-      width,
-      // Follows the price chart's range, starting no earlier than the first
-      // dealer price so "All" isn't mostly empty.
-      x: {domain: dealerDomain},
-      y: {grid: true, label: "$", tickFormat: "$.2f"},
-      color: {legend: true},
-      marks: [
-        Plot.lineY(dealerChartRows, {x: "date", y: "price", stroke: "label", z: "label", clip: true}),
-        Plot.dot(dealerRows, {
-          x: "date", y: "price", stroke: "label", r: 2, clip: true,
-          channels: {dealer: "label", gallons: d => shortGallons(d.gallons)},
-          tip: {format: {x: formatDate, y: formatPrice, stroke: false, dealer: true, gallons: true}}
-        })
-      ]
-    }), zoomMainRange, resetRange))
-  }${zoomHint()}</div>
-</div>
-
-<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
-  <div class="card">${zoomStatus(seasonZoom, seasonAxis, resetSeasonZoom, formatSeasonDay)}${
-    resize((width) => addZoom(Plot.plot({
-      title: "This season compared with past seasons",
-      subtitle: "One line per heating season (July to June). The current season is the thick line.",
-      width,
-      // Zooms on its own (the axis is a day of the season, not a date).
-      // Month names only while most of the season is shown.
-      x: {type: "utc", domain: [seasonZoom.start, seasonZoom.end], tickFormat: seasonZoom.end - seasonZoom.start > 100 * 864e5 ? "%b" : "%b %-d", label: null},
-      y: {grid: true, label: "$", tickFormat: "$.2f"},
-      color: {legend: true},
-      marks: [
-        Plot.ruleY([0]),
-        Plot.lineY(seasons.filter(d => !d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 1.25, strokeOpacity: 0.7, clip: true}),
-        Plot.lineY(seasons.filter(d => d.current), {x: "x", y: "price", stroke: "season", strokeWidth: 3, clip: true}),
-        Plot.tip(seasons, Plot.pointer({
-          x: "x", y: "price", stroke: "season",
-          channels: {season: "season", date: d => formatDate(d.date)},
-          format: {x: false, stroke: false, y: formatPrice, season: true, date: true}
-        }))
-      ]
-    }), zoomSeasons, resetSeasonZoom))
-  }${zoomHint()}</div>
-</div>
-
-<!-- No fixed row height: the chart's key needs room. -->
-<div class="grid grid-cols-1">
-  <div class="card">${
-    resize((width) => Plot.plot({
-      title: "Price by month, compared with each season's average",
-      subtitle: `Each day's price compared with its heating season's average (July–June), ${seasonRange}. The current season is left out until it ends. 2022 (invasion of Ukraine) and 2026 (Iran war) were unusual.`,
-      width,
-      height: 320,
-      // One letter per month on phones (J A S O N ...), where three-letter
-      // names run into each other.
-      x: {domain: SEASON_MONTHS, label: null, tickFormat: width < 640 ? m => m[0] : undefined},
-      y: {grid: true, label: "vs. season average", tickFormat: "+.0%"},
-      marks: [
-        Plot.ruleY([0]),
-        Plot.boxY(monthRows, {x: "month", y: "relative", fill: "var(--theme-foreground-focus)", fillOpacity: 0.3}),
-        // Hover or tap a month for its three numbers: the median, the middle
-        // half (the box) and the full range (lowest to highest day).
-        Plot.tip(monthMedians, Plot.pointerX({x: "month", y: "median", title: d => [
-          `${fullMonth[d.month]}`,
-          `Median: ${pct(d.median)}`,
-          `Middle half: ${pct(d.q1)} to ${pct(d.q3)}`,
-          `Full range: ${pct(d.min)} to ${pct(d.max)}`
-        ].join("\n")}))
-      ]
-    }))
-  }${boxPlotKey}</div>
-</div>
+<p class="page-intro">More charts: <a href="./seasons">Seasons</a> compares this season with past ones and shows which months are cheapest; <a href="./market">Market</a> shows every dealer's price.</p>
 
 ```js
-// Dates are "YYYY-MM-DD" strings. Parse them as UTC midnight and always format
-// them in UTC, so they don't show up a day early in US time zones.
-const parseDate = d3.utcParse("%Y-%m-%d");
+// Dates are UTC midnight (see components/data.js); format them in UTC too,
+// so they don't show up a day early in US time zones.
+import {loadDealers, loadPrices} from "./components/data.js";
+import {addZoom, formatLongDay, zoomHint, zoomStatus} from "./components/zoom.js";
+
 const formatDate = d3.utcFormat("%Y-%m-%d");
 
 // Keep full precision in the data (the CSV stores 4 decimals) and round only
 // for display, so "$5.10" doesn't show as "$5.1" (issue #18).
 const formatPrice = d3.format("$.2f");
 
-const oil = d3.csvParse(
-  await fetch("https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/irving_oil_prices.csv").then(response => response.text()),
-  row => ({date: parseDate(row.date), price: +row.price})
-);
+const oil = await loadPrices();
 
 // Don't rely on the CSV being in date order: pick rows by date and price.
 const firstDate = d3.min(oil, d => d.date);
@@ -294,17 +144,11 @@ const staleWarning = isStale(priceAge)
 ```
 
 ```js
-// Every dealer's price, from both zip codes (issue #30). Fetched when the page
-// loads, like the Irving CSV, so it isn't stuck at the last site build.
-import {cheapestToday, dealerSeries, shortGallons, withGaps} from "./dealers.js";
+// Today's cheapest dealer, from both zip codes (issue #30). The dealer chart
+// is on the Market page.
+import {cheapestToday, dealerSeries, shortGallons} from "./dealers.js";
 
-const dealerRows = dealerSeries(d3.csvParse(
-  await fetch("https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/oil_prices_by_dealer.csv").then(response => response.text()),
-  row => ({date: parseDate(row.date), zip: row.zip, dealer: row.dealer, gallons: row.gallons, price: +row.price})
-));
-const dealerChartRows = withGaps(dealerRows);
-const firstDealerDate = d3.min(dealerRows, d => d.date);
-const dealerToday = cheapestToday(dealerRows);
+const dealerToday = cheapestToday(dealerSeries(await loadDealers()));
 
 // Quoted prices are compared as they are, with the gallons beside each one,
 // since Energy Co-op quotes for 125 gallons and the others for 300.
@@ -314,13 +158,6 @@ const dealerCard = dealerToday === null ? "" : html`<div class="card grid-colspa
   ${dealerToday.irvingComparison ? html`<p>${dealerToday.irvingComparison}.</p>` : ""}
   <ul class="dealer-quotes">${dealerToday.quotes.map(d => html`<li><span>${d.label}</span><span>${formatPrice(d.price)} · ${shortGallons(d.gallons)}</span></li>`)}</ul>
 </div>`;
-```
-
-```js
-// The dealer chart follows the price chart's range, but starts at the first
-// dealer price when the range begins earlier.
-const dealerStart = firstDealerDate > chartRange.start && firstDealerDate < chartRange.end ? firstDealerDate : chartRange.start;
-const dealerDomain = [dealerStart, chartRange.end];
 ```
 
 ```js
@@ -366,7 +203,7 @@ function setRange(range) {
 }
 const currentRange = () => chartRange.value;
 const resetRange = () => setRange(fullRange);
-// A drag on the price or dealer chart: pixels to whole days.
+// A drag on the price chart: pixels to whole days.
 const zoomMainRange = (selection, x) => setRange(brushToRange(selection, x.invert, fullRange));
 ```
 
@@ -422,49 +259,6 @@ presetButtons.querySelectorAll("button").forEach((button, i) => {
 ```
 
 ```js
-// Zooming the line charts. Plot has no brush, so addZoom puts d3's brush on
-// Plot's SVG: a drag calls onZoom(selection in pixels, Plot's x scale), and
-// two clicks or taps within 400 ms (a double-click or double-tap) call
-// onReset. Both come through the brush, which takes the pointer over the
-// chart, so mouse and touch work the same. The selection is cleared at once,
-// since the chart redraws for the new range. A drag narrower than a day does
-// nothing (see brushToRange).
-function addZoom(plot, onZoom, onReset) {
-  const x = plot.scale("x");
-  const y = plot.scale("y");
-  // With a title, Plot returns a <figure>; the chart is its <svg>.
-  const svg = plot instanceof SVGSVGElement ? plot : plot.querySelector("svg");
-  const layer = d3.select(svg).append("g").attr("class", "range-brush");
-  let lastClick = 0;
-  const brush = d3.brushX()
-    .extent([[Math.min(...x.range), Math.min(...y.range)], [Math.max(...x.range), Math.max(...y.range)]])
-    .on("end", ({selection, sourceEvent}) => {
-      if (!sourceEvent) return; // our own brush.clear below
-      if (!selection) {
-        // A click or tap without a drag.
-        const now = Date.now();
-        if (now - lastClick < 400) { lastClick = 0; onReset(); } else lastClick = now;
-        return;
-      }
-      layer.call(brush.clear);
-      onZoom(selection, x);
-    });
-  layer.call(brush);
-  return plot;
-}
-
-// "Showing <start> – <end>" and a Reset zoom button, at the chart's top
-// right, only while zoomed in.
-function zoomStatus(range, full, reset, format) {
-  const zoomed = !sameRange(range, full);
-  return html`<div class="zoom-status">${zoomed ? html`<span>Showing ${format(range.start)} – ${format(range.end)}</span><button type="button" onclick=${reset}>Reset zoom</button>` : ""}</div>`;
-}
-const zoomHint = () => html`<p class="zoom-hint">Drag across the chart to zoom in. Double-click or double-tap it to zoom back out.</p>`;
-const formatLongDay = d3.utcFormat("%b %-d, %Y");
-const formatSeasonDay = d3.utcFormat("%b %-d");
-```
-
-```js
 // The chart shows only days inside the range.
 const filteredOil = oil.filter(d => d.date >= chartRange.start && d.date <= chartRange.end);
 ```
@@ -506,58 +300,26 @@ const eventLabel = {x: "date", text: "label", frameAnchor: "top", lineAnchor: "t
 ```
 
 ```js
-// Which months are usually cheapest? (issue #34). Each day's price relative to
-// its heating season's average, so the 2022 and 2026 spikes don't swamp the
-// pattern. Only complete seasons with at least 30 priced days are used.
-import {SEASON_MONTHS, monthSummary, relativeToSeason} from "./months.js";
+// The cheapest month card (issue #34); the box plot is on the Seasons page.
+import {fullMonth, monthSummary, relativeToSeason, seasonSpan} from "./months.js";
 
 const {rows: monthRows, seasons: monthSeasons} = relativeToSeason(oil);
-const seasonCount = monthSeasons.length;
-const seasonRange = seasonCount === 0 ? "no complete seasons yet"
-  : seasonCount === 1 ? monthSeasons[0].label
-  : `${monthSeasons[0].label} to ${monthSeasons[seasonCount - 1].label}`;
-
-// A small card in the top row names the month with the lowest median.
-const {months: monthMedians, cheapest: cheapestMonth} = monthSummary(monthRows);
-const formatRelative = d3.format("+.0%");
-const pct = v => formatRelative(v).replace("-", "−");
-const fullMonth = {Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June"};
+const seasonRange = seasonSpan(monthSeasons);
+const {cheapest: cheapestMonth} = monthSummary(monthRows);
 const cheapestMonthCard = cheapestMonth === null ? "" : html`<div class="card">
   <h2>Cheapest month</h2>
   <p><span class="big">${fullMonth[cheapestMonth.month]}</span></p>
-  <p>A typical day is ${d3.format(".0%")(Math.abs(cheapestMonth.median))} ${cheapestMonth.median < 0 ? "below" : "above"} its season's average price (median, ${seasonRange}).</p>
-</div>`;
-
-// How to read the box plot, drawn in the same colours as the chart.
-const boxPlotKey = html`<div class="box-key">
-  <svg width="300" height="104" viewBox="0 0 300 104" role="img" aria-label="How to read each box">
-    <circle cx="14" cy="8" r="3" fill="none" stroke="currentColor"/>
-    <line x1="14" y1="20" x2="14" y2="98" stroke="currentColor"/>
-    <rect x="4" y="38" width="20" height="40" fill="var(--theme-foreground-focus)" fill-opacity="0.3"/>
-    <line x1="4" y1="62" x2="24" y2="62" stroke="currentColor" stroke-width="2"/>
-    <g font-size="12" fill="currentColor">
-      <text x="36" y="12">Dot: an unusual day, far from the rest</text>
-      <text x="36" y="32">Thin line: the range of the other days</text>
-      <text x="36" y="50">Box: the middle half of days</text>
-      <text x="36" y="66">Middle line: the typical day (median)</text>
-    </g>
-  </svg>
-  <p>0% is the season's average price. −10% means 10% cheaper than that season's average.</p>
-  <p>A day counts as unusual when it is more than 1.5 times the box's height above or below the box (Tukey's rule); the thin line stops at the furthest day inside that limit. See <a href="https://observablehq.com/plot/marks/box" target="_blank">Observable Plot's box mark</a> and <a href="https://en.wikipedia.org/wiki/Box_plot" target="_blank">Box plot on Wikipedia</a>.</p>
+  <p>A typical day is ${d3.format(".0%")(Math.abs(cheapestMonth.median))} ${cheapestMonth.median < 0 ? "below" : "above"} its season's average price (median, ${seasonRange}). <a href="./seasons">By month</a></p>
 </div>`;
 ```
 
 ```js
-// Season-over-season comparison (issue #31). Each season runs July to June and
-// is drawn on a shared July–June axis. Seasons with only a few prices (before
-// 2022–23) are left out.
-import {sameDayLastSeason, seasonRows} from "./seasons.js";
+// The latest price against the same day last season (issue #31). The season
+// chart is on the Seasons page.
+import {sameDayLastSeason} from "./seasons.js";
 
-const seasons = seasonRows(oil);
 const lastSeason = sameDayLastSeason(oil);
 const formatChange = d3.format("+.0%");
-// Card at the top of the page: the latest price against the same day last
-// season (issue #31).
 const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
   <h2>Same day last season</h2>
   <p><span class="big">${formatChange(lastSeason.change).replace("-", "−")}</span></p>
@@ -565,16 +327,5 @@ const lastSeasonCard = lastSeason === null ? "" : html`<div class="card">
 </div>`;
 ```
 
-```js
-// The season chart's own zoom (issue #26): a range on its shared July–June
-// axis, not saved or put in the link, since it isn't a date range.
-const seasonAxis = {start: new Date(Date.UTC(2003, 6, 1)), end: new Date(Date.UTC(2004, 5, 30))};
-const seasonZoom = Mutable(seasonAxis);
-function setSeasonZoom(range) {
-  if (range && !sameRange(range, seasonZoom.value)) seasonZoom.value = range;
-}
-const resetSeasonZoom = () => setSeasonZoom(seasonAxis);
-const zoomSeasons = (selection, x) => setSeasonZoom(brushToRange(selection, x.invert, seasonAxis));
-```
 
 ---
