@@ -54,6 +54,15 @@
   border-bottom: 2px solid transparent;
 }
 
+/* The site title, at the left of the menu: links home, styled as a name
+   rather than a page, so it stays small. */
+.top-menu a.top-menu-title {
+  color: var(--theme-foreground);
+  font-weight: 800;
+  margin-right: 0.75rem;
+  border-bottom: none;
+}
+
 .top-menu a:hover {
   color: var(--theme-foreground);
 }
