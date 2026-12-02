@@ -3,13 +3,21 @@ export default {
   // The project’s title; used in the sidebar and webpage titles.
   title: "Oil Prices",
 
-  // The home page (index.md) is listed first in the sidebar as "Overview";
-  // the other pages follow in this order (issue #40).
-  home: "Overview",
+  // The pages, listed in a menu at the top of every page instead of a
+  // sidebar, so it's always visible, including on phones (issue #40). The
+  // current page is highlighted. `pages` still sets the order of the
+  // previous / next links at the bottom.
   pages: [
     {name: "Seasons", path: "/seasons"},
     {name: "Market", path: "/market"}
   ],
+  sidebar: false,
+  header: ({path}) => {
+    const links = [["Overview", "/index", "/"], ["Seasons", "/seasons", "/seasons"], ["Market", "/market", "/market"]];
+    return `<nav class="top-menu"><span class="top-menu-title">Oil Prices</span>${links
+      .map(([name, page, href]) => `<a href="${href}"${path === page ? ' aria-current="page"' : ""}>${name}</a>`)
+      .join("")}</nav>`;
+  },
 
   // Some additional configuration options and their defaults:
   // theme: "default", // try "light", "dark", "slate", etc.
