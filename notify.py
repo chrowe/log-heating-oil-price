@@ -17,6 +17,7 @@ Optional env vars:
 Alerts (issue #5): on a day worth acting on, the same notification starts its
 title with the alert, adds a line about it, and is sent at high priority:
   - a new 30-day low (lower than every price in the 30 days before it),
+    headlined with the real span, e.g. "Lowest since Jul 15",
   - the price crossing below TARGET_PRICE (an Actions repository variable;
     every later day under it gets a reminder line at normal priority),
   - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv).
@@ -143,9 +144,26 @@ def new_low(rows, days=30):
     window = [p for d, p in rows[:-1] if today - timedelta(days=days) <= d < today]
     if not window or current >= min(window):
         return None
-    return {'title': f'New {days}-day low',
-            'line': f'New {days}-day low: lowest since {format_day(last_price_at_or_below(rows, current))}',
-            'high': True}
+    # The alert fires on a 30-day low, but the headline names the real span,
+    # e.g. "Lowest since Jul 15", since that says how good the price is.
+    since = last_price_at_or_below(rows, current)
+    if since is None:
+        title = 'Lowest price on record'
+        line = f'Lowest price on record (since {rows[0][0]:%b %-d, %Y})'
+    else:
+        title = f'Lowest since {since:%b %-d}' + ('' if since.year == today.year else f', {since.year}')
+        line = f'Lowest since {since:%b %-d, %Y} ({span_text(today - since)}; alerts on a new {days}-day low)'
+    return {'title': title, 'line': line, 'high': True}
+
+
+def span_text(delta):
+    """'5 weeks', '4 months', '2 years' for a timedelta of at least 30 days."""
+    days = delta.days
+    if days < 60:
+        return f'{days // 7} weeks'
+    if days < 730:
+        return f'{round(days / 30.44)} months'
+    return f'{days // 365} years'
 
 
 def last_price_at_or_below(rows, price):
@@ -154,10 +172,6 @@ def last_price_at_or_below(rows, price):
         if p <= price:
             return d
     return None
-
-
-def format_day(day):
-    return day.isoformat() if day else 'records began'
 
 
 def read_target(value):

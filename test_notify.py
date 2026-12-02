@@ -46,9 +46,11 @@ def prices(*pairs):
 def test_new_30_day_low_alerts_once():
     rows = prices(('2026-10-20', 4.20), ('2026-11-01', 4.60), ('2026-11-15', 4.50), ('2026-11-29', 4.40))
     alert = new_low(rows)
-    assert alert['title'] == 'New 30-day low'
+    # 4.20 on Oct 20 is outside the 30 days, so this is a 30-day low, and the
+    # headline names the real span.
+    assert alert['title'] == 'Lowest since Oct 20'
     assert alert['high']
-    assert 'lowest since 2026-10-20' in alert['line']
+    assert alert['line'] == 'Lowest since Oct 20, 2026 (5 weeks; alerts on a new 30-day low)'
     # The next day at the same price isn't a new low.
     assert new_low(rows + prices(('2026-11-30', 4.40))) is None
 
@@ -119,8 +121,8 @@ def test_alert_leads_the_title_and_body():
     title, body, _ = build_message(rows)
     alerts = find_alerts(rows, {}, 4.50)
     new_title, new_body, high = with_alerts(title, body, alerts)
-    assert new_title.startswith('New 30-day low: $4.400/gal')
-    assert new_body.splitlines()[:2] == ['New 30-day low: lowest since records began', 'Under your $4.50 target']
+    assert new_title.startswith('Lowest price on record: $4.400/gal')
+    assert new_body.splitlines()[:2] == ['Lowest price on record (since Nov 28, 2026)', 'Under your $4.50 target']
     assert high
 
 
@@ -153,3 +155,12 @@ def test_no_since_line_when_the_day_before_was_notified():
 
 def test_first_day_is_not_quiet():
     assert not is_quiet(prices(('2026-11-30', 4.40)))
+
+
+def test_new_low_headline_names_months_and_years():
+    rows = prices(('2026-07-15', 4.38), ('2026-11-20', 4.60), ('2026-12-02', 4.383))
+    assert new_low(rows)['title'] == 'Lowest since Jul 15'
+    assert '(5 months;' in new_low(rows)['line']
+    rows = prices(('2024-03-01', 4.0), ('2026-11-20', 4.60), ('2026-12-02', 4.1))
+    assert new_low(rows)['title'] == 'Lowest since Mar 1, 2024'
+    assert '(2 years;' in new_low(rows)['line']
