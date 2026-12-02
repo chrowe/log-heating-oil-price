@@ -52,7 +52,7 @@ title: Overview
 
 </style>
 
-<p class="page-intro">Irving Oil's price through the Eastrise (formerly VSECU) fuel buying program. <a href="https://www.eastrise.com/personal/fuel-buying-program/" target="_blank">Source ↗︎</a></p>
+<p class="page-intro">Irving Oil's price through Eastrise's fuel buying program (formerly VSECU). <a href="https://www.eastrise.com/personal/fuel-buying-program/" target="_blank">Source ↗︎</a></p>
 
 ${staleWarning}
 
