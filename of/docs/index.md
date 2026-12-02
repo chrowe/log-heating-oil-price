@@ -109,7 +109,7 @@ ${staleWarning}
   }</div>
 </div>
 
-<p class="page-intro">More charts: <a href="./seasons">Seasons</a> compares this season with past ones and shows which months are cheapest; <a href="./market">Market</a> shows every dealer's price.</p>
+<p class="page-intro">More charts: <a href="./seasons">Seasons</a> compares this season with past ones and shows which months are cheapest; <a href="./market">Market</a> compares Irving with EIA's Vermont and New England averages and shows every dealer's price.</p>
 
 ```js
 // Dates are UTC midnight (see components/data.js); format them in UTC too,
