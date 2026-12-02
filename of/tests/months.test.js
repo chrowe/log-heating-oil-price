@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {MIN_SEASON_DAYS, SEASON_MONTHS, monthName, relativeToSeason, seasonLabel, seasonStartYear} from "../docs/months.js";
+import {MIN_SEASON_DAYS, SEASON_MONTHS, fullMonth, monthName, relativeToSeason, seasonLabel, seasonSpan, seasonStartYear} from "../docs/months.js";
 
 const day = s => new Date(`${s}T00:00:00Z`);
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -104,4 +104,14 @@ test("monthSummary gives medians in July–June order and the cheapest month", a
   assert.equal(months[0].max, 0.0);
   assert.equal(cheapest.month, "Jul");
   assert.equal(monthSummary([]).cheapest, null);
+});
+
+test("seasonSpan names the seasons used", () => {
+  assert.equal(seasonSpan([]), "no complete seasons yet");
+  assert.equal(seasonSpan([{label: "2022–23"}]), "2022–23");
+  assert.equal(seasonSpan([{label: "2022–23"}, {label: "2023–24"}, {label: "2024–25"}]), "2022–23 to 2024–25");
+});
+
+test("fullMonth has a name for every month", () => {
+  assert.deepEqual(Object.keys(fullMonth), SEASON_MONTHS);
 });

@@ -3,18 +3,21 @@ export default {
   // The project’s title; used in the sidebar and webpage titles.
   title: "Oil Prices",
 
-  // The pages and sections in the sidebar. If you don’t specify this option,
-  // all pages will be listed in alphabetical order. Listing pages explicitly
-  // lets you organize them into sections and have unlisted pages.
-  // pages: [
-  //   {
-  //     name: "Examples",
-  //     pages: [
-  //       {name: "Dashboard", path: "/example-dashboard"},
-  //       {name: "Report", path: "/example-report"}
-  //     ]
-  //   }
-  // ],
+  // The pages, listed in a menu at the top of every page instead of a
+  // sidebar, so it's always visible, including on phones (issue #40). The
+  // current page is highlighted. `pages` still sets the order of the
+  // previous / next links at the bottom.
+  pages: [
+    {name: "Seasons", path: "/seasons"},
+    {name: "Market", path: "/market"}
+  ],
+  sidebar: false,
+  header: ({path}) => {
+    const links = [["Overview", "/index", "/"], ["Seasons", "/seasons", "/seasons"], ["Market", "/market", "/market"]];
+    return `<nav class="top-menu"><a class="top-menu-title" href="/">Oil Prices</a>${links
+      .map(([name, page, href]) => `<a href="${href}"${path === page ? ' aria-current="page"' : ""}>${name}</a>`)
+      .join("")}</nav>`;
+  },
 
   // Some additional configuration options and their defaults:
   // theme: "default", // try "light", "dark", "slate", etc.

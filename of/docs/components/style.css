@@ -1,0 +1,74 @@
+/* Styles shared by every page (issue #40). Each page links this file. */
+
+/* One line under the menu; no max-width, so a link at the end stays on the
+   same line where it fits. */
+.page-intro {
+  max-width: none;
+  margin: 0 0 1rem;
+  color: var(--theme-foreground-muted);
+}
+
+/* Keeps its height when empty, so the chart doesn't jump on zoom. */
+.zoom-status {
+  margin-left: auto;
+  min-height: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--theme-foreground-muted);
+}
+
+.zoom-hint {
+  margin: 0.25rem 0 0;
+  font-size: 0.8rem;
+  color: var(--theme-foreground-muted);
+}
+
+.dealer-quotes {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0 0;
+}
+
+.dealer-quotes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: none;
+}
+
+/* The menu at the top of every page (header in observablehq.config.ts). */
+.top-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1.25rem;
+  font-family: var(--sans-serif);
+}
+
+.top-menu a {
+  color: var(--theme-foreground-muted);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 2px solid transparent;
+}
+
+/* The site title, at the left of the menu: links home, styled as a name
+   rather than a page, so it stays small. */
+.top-menu a.top-menu-title {
+  color: var(--theme-foreground);
+  font-weight: 800;
+  margin-right: 0.75rem;
+  border-bottom: none;
+}
+
+.top-menu a:hover {
+  color: var(--theme-foreground);
+}
+
+.top-menu a[aria-current="page"] {
+  color: var(--theme-foreground);
+  font-weight: 600;
+  border-bottom-color: var(--theme-foreground-focus);
+}

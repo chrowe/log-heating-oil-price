@@ -29,6 +29,17 @@ export function seasonLabel(startYear) {
   return `${startYear}–${String((startYear + 1) % 100).padStart(2, "0")}`;
 }
 
+// Full month names, for the chart's tooltip and the cheapest month card.
+export const fullMonth = {Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June"};
+
+// The seasons used, as text: "2022–23 to 2024–25", one label, or "no
+// complete seasons yet". Takes relativeToSeason's `seasons`.
+export function seasonSpan(seasons) {
+  if (seasons.length === 0) return "no complete seasons yet";
+  if (seasons.length === 1) return seasons[0].label;
+  return `${seasons[0].label} to ${seasons[seasons.length - 1].label}`;
+}
+
 // The month's short name, e.g. "Jan", in UTC.
 export function monthName(date) {
   return SEASON_MONTHS[(date.getUTCMonth() + 6) % 12];
