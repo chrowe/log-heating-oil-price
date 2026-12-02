@@ -4,8 +4,6 @@ title: Market
 
 <link rel="stylesheet" href="./components/style.css">
 
-# Market
-
 <p class="page-intro">Every dealer's price in the Eastrise program, in both zip codes.</p>
 
 <div class="grid grid-cols-1" style="grid-auto-rows: 560px;">

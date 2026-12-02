@@ -17,8 +17,6 @@ title: Seasons
 
 </style>
 
-# Seasons
-
 <p class="page-intro">How this heating season compares with past ones, and which months are usually cheapest.</p>
 
 <div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
