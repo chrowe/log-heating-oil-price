@@ -1,0 +1,44 @@
+name: EIA prices
+
+# Saves EIA's weekly Vermont and New England heating oil prices to
+# eia_heating_oil.csv (issue #36), from EIA's bulk download (no API key).
+# EIA publishes on Wednesdays, sometimes late in the day, so this runs on
+# Thursdays. Rewriting the whole CSV picks up EIA's revisions. On a PR that
+# changes the script, it downloads and checks the data but doesn't commit.
+on:
+  schedule:
+    - cron: '17 15 * * 4'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - eia.py
+      - .github/workflows/eia.yml
+
+# Shares run.yml's group, so the two never race to push to main.
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  eia:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Download EIA prices
+      # Standard library only, so no uv or browser setup is needed.
+      run: python3 eia.py
+    - name: Show the latest rows
+      run: tail -n 6 eia_heating_oil.csv
+    - name: Commit the update
+      if: github.event_name != 'pull_request'
+      run: |
+        git config --global user.email "chris.rowe@wri.org"
+        git config --global user.name "Github Actions"
+        git add eia_heating_oil.csv
+        git diff --cached --quiet || git commit -m "Update EIA heating oil prices"
+        git pull --rebase
+        git push
