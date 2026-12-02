@@ -1,6 +1,10 @@
 /* Styles shared by every page (issue #40). Each page links this file. */
 
+/* One line under the menu; no max-width, so a link at the end stays on the
+   same line where it fits. */
 .page-intro {
+  max-width: none;
+  margin: 0 0 1rem;
   color: var(--theme-foreground-muted);
 }
 
@@ -41,11 +45,6 @@
   align-items: baseline;
   gap: 0.25rem 1.25rem;
   font-family: var(--sans-serif);
-}
-
-.top-menu-title {
-  font-weight: 700;
-  margin-right: 0.5rem;
 }
 
 .top-menu a {
