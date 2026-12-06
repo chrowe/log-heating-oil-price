@@ -110,7 +110,14 @@ def hover_across(page, steps=60):
 
 def diagnose(page):
     """What the chart and tooltip look like, for a failure message."""
-    return page.evaluate("""() => {
+    box = page.locator(OVERVIEW_SVG).bounding_box()
+    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] * 0.4
+    return str(box) + ' scrollY=' + str(page.evaluate('scrollY')) + ' ' + page.evaluate("""([x, y]) => {
+      const el = document.elementFromPoint(x, y);
+      const path = [];
+      for (let e = el; e && path.length < 8; e = e.parentElement) path.push(e.tagName + '.' + (e.getAttribute('class') || ''));
+      return path.join(' < ');
+    }""", [x, y]) + ' ' + page.evaluate("""() => {
       const tips = [...document.querySelectorAll('.hover-tooltip')];
       const svgs = [...document.querySelectorAll('main .chart-card svg[class^="plot-"]')];
       return JSON.stringify({
