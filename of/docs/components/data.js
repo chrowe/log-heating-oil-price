@@ -5,9 +5,9 @@ import {csvParse} from "d3-dsv";
 import {utcParse} from "d3-time-format";
 
 const RAW = "https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main";
-export const PRICES_URL = `${RAW}/irving_oil_prices.csv`;
-export const DEALERS_URL = `${RAW}/oil_prices_by_dealer.csv`;
-export const EIA_URL = `${RAW}/eia_heating_oil.csv`;
+export const PRICES_URL = `${RAW}/data/irving_oil_prices.csv`;
+export const DEALERS_URL = `${RAW}/data/oil_prices_by_dealer.csv`;
+export const EIA_URL = `${RAW}/data/eia_heating_oil.csv`;
 
 // Dates are "YYYY-MM-DD" strings. Parse them as UTC midnight (and format them
 // in UTC), so they don't show up a day early in US time zones.

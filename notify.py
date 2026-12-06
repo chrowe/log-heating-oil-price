@@ -2,13 +2,13 @@
 """
 Send a daily heating oil price update to a phone via ntfy (https://ntfy.sh).
 
-Reads irving_oil_prices.csv and posts the latest price plus the change over
+Reads data/irving_oil_prices.csv and posts the latest price plus the change over
 the previous 1, 7 and 30 days to the ntfy topic in the NTFY_TOPIC env var.
-If scrape_log.csv says that day's prices came from the Playwright fallback,
+If data/scrape_log.csv says that day's prices came from the Playwright fallback,
 the message says so (#50) and stands out (#91): a warning tag (shown as an
 emoji before the title), "Fallback scrape" in place of "Heating oil" unless a
 price alert leads the title, and the fallback line at the top with a line per
-zip code from fallback_log.csv: how long it took, how long the Search button
+zip code from data/fallback_log.csv: how long it took, how long the Search button
 took (issue #48's wait) and any retries.
 If NTFY_TOPIC is not set, nothing is sent.
 
@@ -23,7 +23,7 @@ title with the alert and is sent at high priority:
   - a new 30-day low (lower than every price in the 30 days before it),
     headlined with the real span, e.g. "Lowest since Jul 15",
   - the price crossing below TARGET_PRICE (an Actions repository variable),
-  - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv),
+  - the cheapest dealer changing in either zip code (data/oil_prices_by_dealer.csv),
     which also adds a line per zip above the changes.
 
 Under the target (issue #88): every day the price is under TARGET_PRICE, the
@@ -56,10 +56,10 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-CSV_FILE = 'irving_oil_prices.csv'
-DEALER_FILE = 'oil_prices_by_dealer.csv'
-SCRAPE_LOG = 'scrape_log.csv'
-FALLBACK_LOG = 'fallback_log.csv'
+CSV_FILE = 'data/irving_oil_prices.csv'
+DEALER_FILE = 'data/oil_prices_by_dealer.csv'
+SCRAPE_LOG = 'data/scrape_log.csv'
+FALLBACK_LOG = 'data/fallback_log.csv'
 OLD_SEARCH_WAIT = 5  # seconds: Playwright's default, which #48 raised to 30
 DEFAULT_SITE_URL = 'https://log-heating-oil-price.pages.dev/'
 MIN_CHANGE = 0.01  # 1%: smaller moves since the last notification and since yesterday are skipped
@@ -102,7 +102,7 @@ def seconds(text):
 
 
 def attempt_text(row):
-    """One Playwright attempt from fallback_log.csv, e.g. "ok in 14 s (Search button 6 s)"."""
+    """One Playwright attempt from data/fallback_log.csv, e.g. "ok in 14 s (Search button 6 s)"."""
     result = row.get('result') or '?'
     text = f"{result} in {seconds(row['total_s'])}" if result == 'ok' else \
         f"{result} after {seconds(row['total_s'])}"

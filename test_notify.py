@@ -224,15 +224,17 @@ def test_new_low_headline_names_the_year_when_needed():
 
 # Playwright fallback (issue #91)
 
-from notify import build_failure_message, fallback_lines, fallback_note, with_fallback
+from notify import FALLBACK_LOG, SCRAPE_LOG, build_failure_message, fallback_lines, fallback_note, with_fallback
 
 FALLBACK_HEADER = 'date,zip,attempt,result,search_wait_s,total_s\n'
 
 
 def fallback_files(tmp_path, attempts, source='playwright'):
-    log = tmp_path / 'scrape_log.csv'
+    # At notify.py's default paths (under data/), for tests that chdir here.
+    log = tmp_path / SCRAPE_LOG
+    log.parent.mkdir(exist_ok=True)
     log.write_text(f'date,source,detail\n2026-12-04,json,\n2026-12-05,{source},JSON: no prices for 05602\n')
-    fb = tmp_path / 'fallback_log.csv'
+    fb = tmp_path / FALLBACK_LOG
     fb.write_text(FALLBACK_HEADER + attempts)
     return log, fb
 

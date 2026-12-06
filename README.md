@@ -3,7 +3,7 @@
 The overall goal is to get some data from the web, visualize it on the web, and keep the data up to date.
 
 This repo does 3 things
-1. Gets Irving heating oil prices from the [Eastrise (formerly VSECU) fuel buying program](https://www.eastrise.com/personal/fuel-buying-program/) and stores them in a csv.
+1. Gets Irving heating oil prices from the [Eastrise (formerly VSECU) fuel buying program](https://www.eastrise.com/personal/fuel-buying-program/) and stores them in CSVs in `data/`.
 2. Generates a website to visualize the data: an [Observable Framework](https://observablehq.com/framework) project in `of/`, hosted on Cloudflare Pages at https://log-heating-oil-price.pages.dev/
 3. Automates this process to get new data daily
 

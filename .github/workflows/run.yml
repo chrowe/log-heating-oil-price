@@ -68,30 +68,30 @@ jobs:
         uv run playwright install --with-deps webkit
     - name: Scrape with Playwright fallback
       # Same run as before issue #56: it tries the JSON again, and if that
-      # still fails it logs why in scrape_log.csv, prints a ::warning:: and
+      # still fails it logs why in data/scrape_log.csv, prints a ::warning:: and
       # scrapes with Playwright. Retry a failed zip code (e.g. a slow page
       # load, #48) before giving up. Each attempt's timings go in
-      # fallback_log.csv for the notification (issue #91).
+      # data/fallback_log.csv for the notification (issue #91).
       if: steps.json.outcome == 'failure' || inputs.fallback
       env:
         SCRAPE_SOURCE: ${{ inputs.fallback && 'playwright' || '' }}
       run: |
         # Drop anything the JSON step wrote, so no row is written twice (#15).
-        git checkout -- irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv fallback_log.csv
+        git checkout -- data/irving_oil_prices.csv data/oil_prices_by_dealer.csv data/scrape_log.csv data/fallback_log.csv
         uv run pytest --browser=webkit --reruns 2 --reruns-delay 30 search.py
     - name: Commit the update
       id: commit
       run: |
         # Did this run find an Irving price the CSV didn't already have? A
         # same-day rerun with the same price leaves the file unchanged (#15).
-        if git diff --quiet -- irving_oil_prices.csv; then
+        if git diff --quiet -- data/irving_oil_prices.csv; then
           echo "new_price=false" >> "$GITHUB_OUTPUT"
         else
           echo "new_price=true" >> "$GITHUB_OUTPUT"
         fi
         git config --global user.email "chris.rowe@wri.org"
         git config --global user.name "Github Actions"
-        git add irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv fallback_log.csv
+        git add data/irving_oil_prices.csv data/oil_prices_by_dealer.csv data/scrape_log.csv data/fallback_log.csv
         # A rerun on the same day can leave the data unchanged (#15).
         git diff --cached --quiet || git commit -m "Github actions run"
         # main may have moved during the run (a merge, or another run).

@@ -1,6 +1,6 @@
 // Dealer price comparison (issue #30).
 //
-// oil_prices_by_dealer.csv has one row per day, zip code and dealer. Rows here
+// data/oil_prices_by_dealer.csv has one row per day, zip code and dealer. Rows here
 // are {date, zip, dealer, gallons, price}, with `date` parsed as UTC midnight.
 //
 // Dealers quote different minimum deliveries (Energy Co-op 125 gallons, the

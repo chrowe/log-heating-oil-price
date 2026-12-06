@@ -53,7 +53,7 @@ ${savingsCards}
 </div>
 
 ```js
-// Irving against EIA's weekly averages (issue #36). eia_heating_oil.csv is
+// Irving against EIA's weekly averages (issue #36). data/eia_heating_oil.csv is
 // written weekly by eia.yml; loadEia gives [] until it exists.
 import {loadEia, loadPrices} from "./components/data.js";
 import {savings, withGaps as eiaWithGaps} from "./eia.js";
