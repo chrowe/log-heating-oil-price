@@ -11,7 +11,8 @@ test per zip code.
 The page's HTML already holds every dealer's prices as JSON, so each run first
 downloads the page and reads that (#50). If anything about the JSON looks
 wrong, the run falls back to driving the page with Playwright. Each run adds a
-line to scrape_log.csv saying which source was used.
+line to scrape_log.csv saying which source was used. Each Playwright attempt
+adds a line to fallback_log.csv with how long it took (#91).
 
 Set SCRAPE_SOURCE to force one path:
   SCRAPE_SOURCE=json        JSON only; fail instead of falling back
@@ -35,6 +36,9 @@ ZIP_CODES = ['05048', '05602']
 DEALER_CSV = 'oil_prices_by_dealer.csv'
 IRVING_CSV = 'irving_oil_prices.csv'
 SCRAPE_LOG = 'scrape_log.csv'
+FALLBACK_LOG = 'fallback_log.csv'
+# The Search button sometimes takes longer than Playwright's 5-second default (#48).
+SEARCH_WAIT_MS = 30_000
 JSON_VAR = 'vsecuVheatDealers'
 # Prices outside this range mean the JSON is wrong, not that oil is that price.
 PRICE_RANGE = (1.0, 15.0)
@@ -227,13 +231,51 @@ def json_prices(today, pytestconfig):
     return rows_by_zip
 
 
-def scrape_with_playwright(page: Page, zip_code, today):
+# Attempts so far per zip code in this pytest session, so a --reruns retry is
+# logged as attempt 2 (#91).
+_attempts = {}
+
+
+def next_attempt(zip_code):
+    _attempts[zip_code] = _attempts.get(zip_code, 0) + 1
+    return _attempts[zip_code]
+
+
+def attempt_result(error, timing):
+    """Short text for fallback_log.csv: ok, search timeout, or the error's first line."""
+    if error is None:
+        return 'ok'
+    if 'loaded' in timing and 'search_wait' not in timing:
+        return 'search timeout'
+    first = (str(error).strip().splitlines() or [type(error).__name__])[0]
+    return first[:100]
+
+
+def log_fallback(day, zip_code, attempt, result, search_wait, total, path=FALLBACK_LOG):
+    """One line per Playwright attempt (#91). Times in seconds; search_wait is
+    blank when the Search button never got ready."""
+    new = not os.path.exists(path)
+    with open(path, 'a', newline='') as f:
+        w = writer(f)
+        if new:
+            w.writerow(['date', 'zip', 'attempt', 'result', 'search_wait_s', 'total_s'])
+        w.writerow([day, zip_code, attempt, result,
+                    '' if search_wait is None else f'{search_wait:.1f}', f'{total:.1f}'])
+
+
+def scrape_with_playwright(page: Page, zip_code, today, timing=None):
+    """Scrape one zip code by driving the page. Fills `timing['search_wait']`
+    with the seconds from the start until the Search button was ready (#48)."""
+    timing = {} if timing is None else timing
+    start = time.monotonic()
     page.goto(url)
+    timing['loaded'] = time.monotonic() - start
 
     # Fails early if the Eastrise page layout changes. The page sometimes takes
     # longer than Playwright's 5-second default to load (#48), so wait longer here.
     search_button = page.get_by_role("main", name="Main site content").get_by_role("button", name="Search")
-    expect(search_button).to_have_attribute("type", "submit", timeout=30_000)
+    expect(search_button).to_have_attribute("type", "submit", timeout=SEARCH_WAIT_MS)
+    timing['search_wait'] = time.monotonic() - start
 
     page.get_by_label("Zip Code").fill(zip_code)
 
@@ -256,22 +298,39 @@ def scrape_with_playwright(page: Page, zip_code, today):
     return rows
 
 
+def check_scraped(rows, zip_code):
+    """Check before writing anything, so a failed test that gets rerun
+    (--reruns in run.yml) doesn't leave half-written rows behind. Returns the
+    Irving rows for the home zip code."""
+    print(rows)
+    assert rows, f"no oil prices found for {zip_code}"
+    if zip_code == ZIP_CODES[0]:
+        irving = [r for r in rows if r[2] == 'Irving Oil']
+        assert irving, "Irving Oil not listed"
+        return irving
+    return None
+
+
 @pytest.mark.parametrize('zip_code', ZIP_CODES)
 def test_scrape_prices(request, json_prices, today, zip_code):
     if json_prices is not None:
         rows = [[today] + r for r in json_prices[zip_code]]
+        irving = check_scraped(rows, zip_code)
     else:
         # Only start a browser when falling back.
-        rows = scrape_with_playwright(request.getfixturevalue('page'), zip_code, today)
-
-    print(rows)
-    assert rows, f"no oil prices found for {zip_code}"
-
-    # Check before writing anything, so a failed test that gets rerun
-    # (--reruns in run.yml) doesn't leave half-written rows behind.
-    if zip_code == ZIP_CODES[0]:
-        irving = [r for r in rows if r[2] == 'Irving Oil']
-        assert irving, "Irving Oil not listed"
+        page = request.getfixturevalue('page')
+        attempt = next_attempt(zip_code)
+        timing = {}
+        start = time.monotonic()
+        try:
+            rows = scrape_with_playwright(page, zip_code, today, timing)
+            irving = check_scraped(rows, zip_code)
+        except Exception as e:
+            log_fallback(today, zip_code, attempt, attempt_result(e, timing),
+                         timing.get('search_wait'), time.monotonic() - start)
+            raise
+        log_fallback(today, zip_code, attempt, 'ok',
+                     timing.get('search_wait'), time.monotonic() - start)
 
     # A second run on the same day replaces that day's rows (#15).
     save_dealer_rows(rows, today, zip_code)

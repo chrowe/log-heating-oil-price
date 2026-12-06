@@ -124,3 +124,31 @@ def test_pricing_row_reads_price_with_stray_characters():
 def test_pricing_row_skips_other_fuels_and_no_price():
     assert parse_pricing_row(['Kerosene', '150-299', '4.10']) is None
     assert parse_pricing_row(['Oil', '150-299', 'Contact Bournes']) is None
+
+
+# Playwright attempt log (#91)
+
+from search import attempt_result, log_fallback, next_attempt
+
+
+def test_attempt_result():
+    assert attempt_result(None, {'loaded': 1, 'search_wait': 3}) == 'ok'
+    # Page loaded but the Search button never got ready: the #48 timeout.
+    assert attempt_result(AssertionError('Locator expected...\nmore'), {'loaded': 1}) == 'search timeout'
+    # Failed before the page loaded, or after the Search button: the error's first line.
+    assert attempt_result(TimeoutError('net::ERR_TIMED_OUT\nCall log'), {}) == 'net::ERR_TIMED_OUT'
+    assert attempt_result(AssertionError('Irving Oil not listed'),
+                          {'loaded': 1, 'search_wait': 3}) == 'Irving Oil not listed'
+
+
+def test_rerun_is_logged_as_the_next_attempt(tmp_path):
+    log = tmp_path / 'fallback_log.csv'
+    first, second = next_attempt('99999'), next_attempt('99999')
+    assert (first, second) == (1, 2)
+    log_fallback('2026-12-05', '99999', first, 'search timeout', None, 31.234, path=log)
+    log_fallback('2026-12-05', '99999', second, 'ok', 6.04, 12.0, path=log)
+    assert log.read_text().splitlines() == [
+        'date,zip,attempt,result,search_wait_s,total_s',
+        '2026-12-05,99999,1,search timeout,,31.2',
+        '2026-12-05,99999,2,ok,6.0,12.0',
+    ]

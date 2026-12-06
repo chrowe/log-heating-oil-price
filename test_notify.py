@@ -164,3 +164,87 @@ def test_new_low_headline_names_months_and_years():
     rows = prices(('2024-03-01', 4.0), ('2026-11-20', 4.60), ('2026-12-02', 4.1))
     assert new_low(rows)['title'] == 'Lowest since Mar 1, 2024'
     assert '(2 years;' in new_low(rows)['line']
+
+
+# Playwright fallback (issue #91)
+
+from notify import build_failure_message, fallback_lines, fallback_note, with_fallback
+
+FALLBACK_HEADER = 'date,zip,attempt,result,search_wait_s,total_s\n'
+
+
+def fallback_files(tmp_path, attempts, source='playwright'):
+    log = tmp_path / 'scrape_log.csv'
+    log.write_text(f'date,source,detail\n2026-12-04,json,\n2026-12-05,{source},JSON: no prices for 05602\n')
+    fb = tmp_path / 'fallback_log.csv'
+    fb.write_text(FALLBACK_HEADER + attempts)
+    return log, fb
+
+
+def test_fallback_lines_show_times_and_the_old_limit(tmp_path):
+    _, fb = fallback_files(tmp_path, '2026-12-05,05048,1,ok,6.2,14.4\n2026-12-05,05602,1,ok,2.0,8.0\n')
+    assert fallback_lines(date(2026, 12, 5), fb) == [
+        '05048: ok in 14 s (Search button 6 s, over the old 5 s limit)',
+        '05602: ok in 8 s (Search button 2 s)',
+    ]
+
+
+def test_fallback_lines_show_retries(tmp_path):
+    _, fb = fallback_files(tmp_path, '2026-12-05,05602,1,search timeout,,31.0\n'
+                                     '2026-12-05,05602,2,ok,3.1,9.8\n')
+    assert fallback_lines(date(2026, 12, 5), fb) == [
+        '05602: try 1 search timeout after 31 s; try 2 ok in 10 s (Search button 3 s)',
+    ]
+
+
+def test_fallback_lines_only_count_the_last_run_of_the_day(tmp_path):
+    _, fb = fallback_files(tmp_path, '2026-12-04,05048,1,ok,2.0,5.0\n'
+                                     '2026-12-05,05048,1,search timeout,,31.0\n'
+                                     '2026-12-05,05048,2,ok,3.0,9.0\n'
+                                     '2026-12-05,05048,1,ok,4.0,7.0\n')
+    assert fallback_lines(date(2026, 12, 5), fb) == ['05048: ok in 7 s (Search button 4 s)']
+
+
+def test_fallback_day_stands_out(tmp_path):
+    log, fb = fallback_files(tmp_path, '2026-12-05,05048,1,ok,6.2,14.4\n')
+    day = date(2026, 12, 5)
+    note = fallback_note(day, log)
+    title, body, tags = with_fallback('Heating oil: $4.505/gal', '1 day: – $0.000 (+0.0%)',
+                                      ['heavy_minus_sign'], note, fallback_lines(day, fb), False)
+    assert title == 'Fallback scrape: $4.505/gal'
+    assert tags == ['warning', 'heavy_minus_sign']
+    assert body.splitlines() == [
+        'Prices came from the Playwright fallback (JSON: no prices for 05602)',
+        '05048: ok in 14 s (Search button 6 s, over the old 5 s limit)',
+        '1 day: – $0.000 (+0.0%)',
+    ]
+
+
+def test_price_alert_keeps_the_title_on_a_fallback_day(tmp_path):
+    log, fb = fallback_files(tmp_path, '2026-12-05,05048,1,ok,2.0,8.0\n')
+    day = date(2026, 12, 5)
+    title, _, tags = with_fallback('Lowest since Jul 15: $4.1/gal', 'x', ['chart_with_downwards_trend'],
+                                   fallback_note(day, log), fallback_lines(day, fb), True)
+    assert title == 'Lowest since Jul 15: $4.1/gal'
+    assert tags[0] == 'warning'
+
+
+def test_json_day_is_unchanged(tmp_path):
+    log, fb = fallback_files(tmp_path, '', source='json')
+    day = date(2026, 12, 5)
+    assert with_fallback('Heating oil: $4.5/gal', 'x', ['t'], fallback_note(day, log),
+                         fallback_lines(day, fb), False) == ('Heating oil: $4.5/gal', 'x', ['t'])
+
+
+def test_failure_after_fallback_includes_the_attempts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    fallback_files(tmp_path, '2026-12-05,05602,1,search timeout,,31.0\n'
+                             '2026-12-05,05602,2,search timeout,,30.9\n'
+                             '2026-12-05,05602,3,search timeout,,31.2\n')
+    _, body, _, _ = build_failure_message(date(2026, 12, 5))
+    lines = body.splitlines()
+    assert lines[1] == 'Prices came from the Playwright fallback (JSON: no prices for 05602)'
+    assert lines[2].startswith('05602: try 1 search timeout after 31 s; try 2')
+    # A failure on a later day doesn't repeat an old fallback.
+    _, body, _, _ = build_failure_message(date(2026, 12, 6))
+    assert len(body.splitlines()) == 1
