@@ -108,6 +108,19 @@ def hover_across(page, steps=60):
     return bad
 
 
+def diagnose(page):
+    """What the chart and tooltip look like, for a failure message."""
+    return page.evaluate("""() => {
+      const tips = [...document.querySelectorAll('.hover-tooltip')];
+      const svgs = [...document.querySelectorAll('main .chart-card svg[class^="plot-"]')];
+      return JSON.stringify({
+        tips: tips.map(t => ({hidden: t.hidden, html: t.outerHTML.slice(0, 300), connected: t.isConnected})),
+        svgs: svgs.map(s => ({w: s.getAttribute('width'), marks: [...s.querySelectorAll('g[aria-label]')].map(g => g.getAttribute('aria-label')), parent: s.parentElement.className})),
+        search: location.search
+      });
+    }""")
+
+
 def wait_for_overview(page, url):
     errors = []
     page.on('pageerror', lambda e: None if str(e).startswith(BENIGN_ERRORS) else errors.append(str(e)))
@@ -124,7 +137,7 @@ def test_combined_chart_tooltip_everywhere(page, site_url, query):
     cell_errors = page.locator('.observablehq--error').all_inner_texts()
     assert not cell_errors, f'shows errors: {cell_errors}'
     assert not errors, f'threw: {errors}'
-    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]}'
+    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]} {diagnose(page)}'
 
 
 def test_combined_chart_start_box(page, site_url):
