@@ -116,19 +116,12 @@ export function dailyValues({oil, eia, dealers, lines, start, end}) {
   return rows;
 }
 
-// One tooltip row for one line on one day: {label, value, detail}. label is
-// the line's short name, value the price ("no price" when the line has none
-// that day) and detail a short muted note under the name, or "". The only
-// note is the gallons of a dealer quote that isn't for 300 gallons like
-// Irving's ("125 gal"), since those prices aren't like for like. (Chris
-// dropped the average's range and EIA's week, 2026-12-06.)
-export function tooltipEntry(row, line, {formatPrice, shortGallons}) {
+// One tooltip row for one line on one day: {label, value}, the line's short
+// name and its price, or "no price" when it has none that day. (Chris kept it
+// to that: no range, EIA week or gallons, 2026-12-06.)
+export function tooltipEntry(row, line, {formatPrice}) {
   const v = row.values[line.key];
-  const entry = {label: line.short ?? line.label, value: "no price", detail: ""};
-  if (!v) return entry;
-  entry.value = formatPrice(v.price);
-  if (line.kind === "dealer" && !/^300\b/.test(String(v.gallons))) entry.detail = shortGallons(v.gallons);
-  return entry;
+  return {label: line.short ?? line.label, value: v ? formatPrice(v.price) : "no price"};
 }
 
 // The tooltip's rows for one day, one per line that's on, in the order of

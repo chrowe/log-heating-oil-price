@@ -90,20 +90,16 @@ test("EIA: the week in effect, for up to 6 days after it starts", () => {
   assert.equal(on("2026-10-30").ne, null);
 });
 
-const formats = {
-  formatPrice: p => `$${p.toFixed(2)}`,
-  formatWeek: iso,
-  shortGallons: g => g.replace(" gallons", " gal")
-};
+const formats = {formatPrice: p => `$${p.toFixed(2)}`};
 
-const short = list => list.map(({label, value, detail}) => [label, value, detail]);
+const short = list => list.map(({label, value}) => [label, value]);
 
 test("tooltip lists only the lines that are on, in line order, with short names", () => {
   assert.deepEqual(short(tooltipRows(rows.find(r => iso(r.date) === "2026-11-02"), lines, ["coop", "irving", "vt", "avg"], formats)), [
-    ["Irving", "$4.50", ""],
-    ["30-day avg", "$4.75", ""],
-    ["EIA VT", "$5.00", ""],
-    ["Co-op", "$4.80", "125 gal"]
+    ["Irving", "$4.50"],
+    ["30-day avg", "$4.75"],
+    ["EIA VT", "$5.00"],
+    ["Co-op", "$4.80"]
   ]);
 });
 
@@ -113,15 +109,10 @@ test("tooltip rows carry the line's key and colour for the swatch", () => {
   assert.equal(row.color, lines.find(l => l.key === "vt").color);
 });
 
-test("tooltip shows gallons only when they aren't 300", () => {
-  const nov2 = rows.find(r => iso(r.date) === "2026-11-02");
-  assert.deepEqual(short(tooltipRows(nov2, lines, ["trono"], formats)), [["Trono", "$4.90", ""]]);
-});
-
 test("tooltip says no price for a line with none that day", () => {
   assert.deepEqual(short(tooltipRows(rows.find(r => iso(r.date) === "2026-11-03"), lines, ["irving", "trono"], formats)), [
-    ["Irving", "no price", ""],
-    ["Trono", "no price", ""]
+    ["Irving", "no price"],
+    ["Trono", "no price"]
   ]);
 });
 
