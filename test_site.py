@@ -39,6 +39,11 @@ COUNT_DRAWN_CHARTS = """() =>
 """
 
 
+# Harmless: browsers report this when resize() redraws a chart during a
+# layout, and the page carries on. Anything else counts as an error.
+BENIGN_ERRORS = ('ResizeObserver loop',)
+
+
 class CleanUrlHandler(SimpleHTTPRequestHandler):
     """Serves /seasons from seasons.html, as Cloudflare Pages does."""
 
@@ -66,7 +71,7 @@ def site_url():
 @pytest.mark.parametrize('path, charts', PAGES.items())
 def test_page_loads_data_and_draws_charts(page, site_url, path, charts):
     errors = []
-    page.on('pageerror', lambda e: errors.append(str(e)))
+    page.on('pageerror', lambda e: None if str(e).startswith(BENIGN_ERRORS) else errors.append(str(e)))
     page.goto(site_url + path)
     try:
         page.wait_for_function(f'({COUNT_DRAWN_CHARTS})() >= {charts}', timeout=30_000)
