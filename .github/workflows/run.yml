@@ -6,7 +6,10 @@ on:
   # schedule is only a backup in case the Worker fails. It is set 30 minutes
   # after the Worker so it never runs first, and early enough that GitHub's
   # usual delay rarely pushes it past midnight Eastern. It always scrapes, but
-  # only notifies if it found a price the CSV didn't already have.
+  # only notifies if it found a price the CSV didn't already have. If GitHub
+  # starts it on a later Eastern date than its 19:34 UTC slot (the next
+  # morning, say), the late-check job skips the whole run (issue #87). The
+  # cutoff is midnight America/New_York, so daylight saving doesn't move it.
   schedule:
     - cron: '34 19 * * *'
   workflow_dispatch:
@@ -25,8 +28,27 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  late-check:
+    # Backup scheduled runs only: skip when GitHub started this one on a
+    # later Eastern date than its slot (issue #87, see late_backup.py). If
+    # this job fails, the scrape still runs.
+    name: skip-late-backup
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+    - name: Is this backup late?
+      id: check
+      run: python3 late_backup.py
+
   run:
     name: run-script
+    needs: late-check
+    # Runs when late-check was skipped (Worker and manual runs) or failed.
+    if: ${{ !cancelled() && needs.late-check.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     env:
       # Daily phone notification via ntfy. Unset the secret to turn it off.
