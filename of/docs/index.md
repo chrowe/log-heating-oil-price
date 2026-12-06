@@ -42,6 +42,39 @@ title: Overview
   gap: 0.5rem 1rem;
 }
 
+.line-toggles form {
+  width: auto;
+  margin: 0.5rem 0 0;
+}
+
+.line-toggles form > div {
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+}
+
+.line-toggles label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin: 0;
+}
+
+/* A short line in the series colour beside each toggle, so the toggles are
+   also the legend. The average gets a thick line over a shaded band. */
+.line-swatch {
+  display: inline-block;
+  width: 1.1em;
+  height: 0;
+  border-top: 2px solid var(--swatch);
+}
+
+.line-swatch-avg {
+  height: 0.6em;
+  border-top: none;
+  background: linear-gradient(var(--swatch), var(--swatch)) center / 100% 3px no-repeat,
+    color-mix(in srgb, var(--swatch) 15%, transparent);
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -71,11 +104,11 @@ ${staleWarning}
   ${dealerCard}
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
-  <div class="card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${
+<div class="grid grid-cols-1" style="grid-auto-rows: 640px;">
+  <div class="card chart-card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${lineToggles}${
     resize((width) => addZoom(Plot.plot({
-      title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
+      title: "Heating oil prices",
+      subtitle: "Irving's daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded), EIA's weekly averages and the other dealers' quotes. Energy Co-op quotes for 125 gallons, the others for 300. Dashed lines mark major events. Hover, click or tap for every price on a day.",
       width,
       // Set the x range from the chosen range: the average and band need the
       // 29 days before the start, which shouldn't widen the chart.
@@ -83,12 +116,19 @@ ${staleWarning}
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
-        Plot.areaY(chartDays, Plot.filter(isShown, Plot.map(
-          {y1: Plot.window(trailing30("min")), y2: Plot.window(trailing30("max"))},
-          {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
-        ))),
-        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
-        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5}))),
+        ...(shown.has("avg") ? [
+          Plot.areaY(rangeDays, {x: "date", y1: d => d.values.avg?.min ?? NaN, y2: d => d.values.avg?.max ?? NaN, fill: lineColor.avg, fillOpacity: 0.15}),
+          Plot.lineY(rangeDays, {x: "date", y: d => d.values.avg?.price ?? NaN, stroke: lineColor.avg, strokeWidth: 2.5})
+        ] : []),
+        ...(shown.has("irving") ? [Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: lineColor.irving, strokeWidth: 1})] : []),
+        // EIA's weekly averages as steps, broken over the summer (eia.js).
+        ...chartLineDefs.filter(l => l.kind === "eia" && shown.has(l.key)).map(l => Plot.lineY(
+          eiaChartRows.filter(d => d.area === l.area), {x: "date", y: "price", curve: "step-after", stroke: l.color, strokeWidth: 1.5, clip: true}
+        )),
+        // Dealers, broken on days they had no price (dealers.js).
+        ...chartLineDefs.filter(l => l.kind === "dealer" && shown.has(l.key)).map(l => Plot.lineY(
+          dealerChartRows.filter(d => d.label === l.dealer), {x: "date", y: "price", stroke: l.color, strokeWidth: 1.5, clip: true}
+        )),
         // Events (issue #35): a dashed rule on the day, labelled at the top,
         // as in Plot's static annotations examples. Labels in the right half
         // of the chart go on the left of their rule, so they don't run off the
@@ -99,10 +139,25 @@ ${staleWarning}
         ...[false, true].flatMap(right => [0, 1].map(row => Plot.text(shownEvents, {
           filter: d => inRightHalf(d) === right && eventRow(d) === row,
           ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
-        })))
+        }))),
+        // One hover rule and one tooltip for every line that's on (issue
+        // #86). The tooltip sits at the top of the chart, so it reads the
+        // same whichever lines are on, and lists "no price" for a line with
+        // none that day. Click or tap to keep it in place.
+        ...(shownKeys.length === 0 ? [] : [
+          Plot.ruleX(rangeDays, Plot.pointerX({x: "date", stroke: "var(--theme-foreground-muted)"})),
+          Plot.tip(rangeDays, Plot.pointerX({
+            x: "date", frameAnchor: "top", anchor: "top",
+            channels: Object.fromEntries(chartLineDefs.filter(l => shown.has(l.key)).map(l => [l.label, d => tooltipText(d, l, tooltipFormats)])),
+            format: {x: formatLongDay}
+          }))
+        ])
       ]
     }), zoomMainRange, resetRange))
   }${zoomHint()}</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
@@ -144,11 +199,12 @@ const staleWarning = isStale(priceAge)
 ```
 
 ```js
-// Today's cheapest dealer, from both zip codes (issue #30). The dealer chart
-// is on the Market page.
+// Today's cheapest dealer, from both zip codes (issue #30). The dealers are
+// also lines on the combined chart, and have their own chart on Market.
 import {cheapestToday, dealerSeries, shortGallons} from "./dealers.js";
 
-const dealerToday = cheapestToday(dealerSeries(await loadDealers()));
+const dealerRows = dealerSeries(await loadDealers());
+const dealerToday = cheapestToday(dealerRows);
 
 // Quoted prices are compared as they are, with the gallons beside each one,
 // since Energy Co-op quotes for 125 gallons and the others for 300.
@@ -181,7 +237,7 @@ const percentileCard = last90 === null ? "" : html`<div class="card">
 // saved in this browser, then all the data; the rules are in range.js. Only
 // this cell can assign chartRange.value, so the brush, inputs and buttons
 // call setRange. Other cells see chartRange as the current {start, end}.
-import {activePreset, brushToRange, initialRange, presetRange, presets, sameRange, searchWithRange, validRange} from "./range.js";
+import {activePreset, brushToRange, initialRange, presetRange, presets, rangeToParams, sameRange, searchWithRange, validRange} from "./range.js";
 
 const fullRange = {start: firstDate, end: currentPriceRow.date};
 const savedRangeKey = "chartRange";
@@ -216,7 +272,8 @@ const rangeSearch = searchWithRange(location.search, chartRange, fullRange);
 if (rangeSearch !== location.search) {
   history.replaceState(history.state, "", `${location.pathname}${rangeSearch}${location.hash}`);
 }
-try { window.localStorage.setItem(savedRangeKey, rangeSearch.slice(1)); } catch {}
+// Only the range is saved here; the line toggles save their own.
+try { window.localStorage.setItem(savedRangeKey, rangeToParams(chartRange, fullRange)); } catch {}
 ```
 
 ```js
@@ -264,22 +321,67 @@ const filteredOil = oil.filter(d => d.date >= chartRange.start && d.date <= char
 ```
 
 ```js
-// 30-day average and min–max band on the price chart (issue #33). Each day
-// uses itself and the 29 days before it. everyDay adds a blank row for each
-// day with no price, so 30 rows are 30 days, and strict: false makes Plot skip
-// the blanks. A window with no prices at all leaves a gap.
-import {everyDay, forWindow} from "./average.js";
+// The combined chart's lines (issue #86): Irving, its 30-day average and band,
+// EIA's Vermont and New England averages and every other dealer. The rules
+// (which lines, each line's value on a day, the tooltip, the link) are in
+// combined.js. EIA rows start in 1990; the chart's dates still come from
+// Irving's prices (fullRange).
+import {loadEia} from "./components/data.js";
+import {withGaps as eiaWithGaps} from "./eia.js";
+import {withGaps as dealerWithGaps} from "./dealers.js";
+import {chartLines, dailyValues, initialShown, searchWithShown, tooltipText} from "./combined.js";
 
-const allDays = everyDay(oil);
-const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
+const eia = await loadEia();
+const eiaChartRows = eiaWithGaps(eia);
+const dealerChartRows = dealerWithGaps(dealerRows);
+const chartLineDefs = chartLines(dealerRows);
+const lineKeys = chartLineDefs.map(l => l.key);
+const lineColor = Object.fromEntries(chartLineDefs.map(l => [l.key, l.color]));
+// Every day of Irving's data, with each line's value that day, for the
+// average, the band and the tooltip.
+const allDayValues = dailyValues({oil, eia, dealers: dealerRows, lines: chartLineDefs, start: fullRange.start, end: fullRange.end});
+const tooltipFormats = {formatPrice, formatWeek: d3.utcFormat("%b %-d"), shortGallons};
 ```
 
 ```js
-// Work out the windows on days from 29 days before the range's start, then
-// draw only the days from the start on (Plot.filter runs after the window).
-// Days after the end are dropped; trailing windows don't need them.
-const chartDays = forWindow(allDays, chartRange.start, 30).filter(d => d.date <= chartRange.end);
-const isShown = d => d.date >= chartRange.start;
+// A checkbox per line above the chart; every line is on by default (Chris,
+// 2026-12-06). On load the choice comes from the link (?hide=vt,ne), then
+// this browser, then all on, like the date range. The checkboxes are also the
+// legend: each has a swatch in its line's colour.
+const savedLinesKey = "chartLines";
+function readSavedLines() {
+  try { return window.localStorage.getItem(savedLinesKey); } catch { return null; }
+}
+const lineInput = Inputs.checkbox(chartLineDefs, {
+  value: chartLineDefs.filter(l => initialShown(location.search, readSavedLines(), lineKeys).includes(l.key)),
+  format: l => html`<span class="line-swatch line-swatch-${l.kind}" style="--swatch: ${l.color}"></span>${l.label}`
+});
+const lineToggles = html`<div class="line-toggles">${lineInput}</div>`;
+const shownLines = Generators.input(lineInput);
+```
+
+```js
+// The keys of the lines that are on, in line order, and the same as a Set.
+const shownKeys = chartLineDefs.filter(l => shownLines.includes(l)).map(l => l.key);
+const shown = new Set(shownKeys);
+```
+
+```js
+// Share and remember the toggles, like the date range: the link gets
+// ?hide=<lines that are off> (left out when every line is on), next to start
+// and end, and this browser saves the same.
+const linesSearch = searchWithShown(location.search, shownKeys, lineKeys);
+if (linesSearch !== location.search) {
+  history.replaceState(history.state, "", `${location.pathname}${linesSearch}${location.hash}`);
+}
+try { window.localStorage.setItem(savedLinesKey, searchWithShown("", shownKeys, lineKeys).slice(1)); } catch {}
+```
+
+```js
+// The days inside the chart's range, for the average, band and tooltip. Each
+// day's average already uses the 29 days before it (combined.js), so nothing
+// before the start is needed.
+const rangeDays = allDayValues.filter(d => d.date >= chartRange.start && d.date <= chartRange.end);
 ```
 
 ```js
