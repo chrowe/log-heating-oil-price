@@ -10,6 +10,13 @@ on:
   schedule:
     - cron: '34 19 * * *'
   workflow_dispatch:
+    inputs:
+      fallback:
+        # To check the Playwright fallback and its notification (issue #91)
+        # on a day the JSON works. Saves the day's prices like a normal run.
+        description: Skip the JSON step and scrape with Playwright
+        type: boolean
+        default: false
 
 # A Worker-started run and the backup run can't overlap and race to push
 # (issue #17).
@@ -49,24 +56,28 @@ jobs:
       # SCRAPE_SOURCE=json fails instead of falling back, and writes nothing
       # when it fails, so the fallback step below starts clean.
       id: json
+      if: ${{ !inputs.fallback }}
       continue-on-error: true
       env:
         SCRAPE_SOURCE: json
       run: uv run pytest search.py
     - name: Setup playwright
-      if: steps.json.outcome == 'failure'
+      if: steps.json.outcome == 'failure' || inputs.fallback
       run: |
-        echo "::warning::JSON step failed, installing webkit for the Playwright fallback"
+        echo "::warning::JSON step failed or skipped, installing webkit for the Playwright fallback"
         uv run playwright install --with-deps webkit
     - name: Scrape with Playwright fallback
       # Same run as before issue #56: it tries the JSON again, and if that
       # still fails it logs why in scrape_log.csv, prints a ::warning:: and
       # scrapes with Playwright. Retry a failed zip code (e.g. a slow page
-      # load, #48) before giving up.
-      if: steps.json.outcome == 'failure'
+      # load, #48) before giving up. Each attempt's timings go in
+      # fallback_log.csv for the notification (issue #91).
+      if: steps.json.outcome == 'failure' || inputs.fallback
+      env:
+        SCRAPE_SOURCE: ${{ inputs.fallback && 'playwright' || '' }}
       run: |
         # Drop anything the JSON step wrote, so no row is written twice (#15).
-        git checkout -- irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
+        git checkout -- irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv fallback_log.csv
         uv run pytest --browser=webkit --reruns 2 --reruns-delay 30 search.py
     - name: Commit the update
       id: commit
@@ -80,7 +91,7 @@ jobs:
         fi
         git config --global user.email "chris.rowe@wri.org"
         git config --global user.name "Github Actions"
-        git add irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv
+        git add irving_oil_prices.csv oil_prices_by_dealer.csv scrape_log.csv fallback_log.csv
         # A rerun on the same day can leave the data unchanged (#15).
         git diff --cached --quiet || git commit -m "Github actions run"
         # main may have moved during the run (a merge, or another run).

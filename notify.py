@@ -5,7 +5,11 @@ Send a daily heating oil price update to a phone via ntfy (https://ntfy.sh).
 Reads irving_oil_prices.csv and posts the latest price plus the change over
 the previous 1, 7 and 30 days to the ntfy topic in the NTFY_TOPIC env var.
 If scrape_log.csv says that day's prices came from the Playwright fallback,
-the message says so (#50).
+the message says so (#50) and stands out (#91): a warning tag (shown as an
+emoji before the title), "Fallback scrape" in place of "Heating oil" unless a
+price alert leads the title, and the fallback line at the top with a line per
+zip code from fallback_log.csv: how long it took, how long the Search button
+took (issue #48's wait) and any retries.
 If NTFY_TOPIC is not set, nothing is sent.
 
 Optional env vars:
@@ -29,7 +33,8 @@ fallback note. The last notified day is worked out by replaying the CSV, so
 no state is kept. --always sends anyway (notify.yml's test sends use it).
 
 With --failure it sends a high-priority alert that the scrape failed instead
-(issue #38). Tapping it opens the failed run's log.
+(issue #38). Tapping it opens the failed run's log. If the run fell back to
+Playwright today, it adds the same per-zip lines.
 
 Usage:
   python notify.py                      # send
@@ -43,11 +48,14 @@ import json
 import os
 import sys
 import urllib.request
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 CSV_FILE = 'irving_oil_prices.csv'
 DEALER_FILE = 'oil_prices_by_dealer.csv'
 SCRAPE_LOG = 'scrape_log.csv'
+FALLBACK_LOG = 'fallback_log.csv'
+OLD_SEARCH_WAIT = 5  # seconds: Playwright's default, which #48 raised to 30
 DEFAULT_SITE_URL = 'https://log-heating-oil-price.pages.dev/'
 MIN_CHANGE = 0.01  # 1%: smaller moves since the last notification are skipped
 PERIODS = [(1, '1 day'), (7, '7 days'), (30, '30 days')]
@@ -64,13 +72,17 @@ def read_prices(path=CSV_FILE):
     return sorted(by_date.items())
 
 
-def fallback_note(latest_day, path=SCRAPE_LOG):
-    """A line about the Playwright fallback if the scrape for `latest_day` used it."""
+def read_csv(path):
     try:
         with open(path, newline='') as f:
-            rows = list(csv.DictReader(f))
+            return list(csv.DictReader(f))
     except FileNotFoundError:
-        return None
+        return []
+
+
+def fallback_note(latest_day, path=SCRAPE_LOG):
+    """A line about the Playwright fallback if the scrape for `latest_day` used it."""
+    rows = read_csv(path)
     if not rows:
         return None
     last = rows[-1]
@@ -78,6 +90,59 @@ def fallback_note(latest_day, path=SCRAPE_LOG):
         return None
     detail = last.get('detail')
     return 'Prices came from the Playwright fallback' + (f' ({detail})' if detail else '')
+
+
+def seconds(text):
+    return f'{float(text):.0f} s'
+
+
+def attempt_text(row):
+    """One Playwright attempt from fallback_log.csv, e.g. "ok in 14 s (Search button 6 s)"."""
+    result = row.get('result') or '?'
+    text = f"{result} in {seconds(row['total_s'])}" if result == 'ok' else \
+        f"{result} after {seconds(row['total_s'])}"
+    wait = row.get('search_wait_s')
+    if wait:
+        text += f' (Search button {seconds(wait)}'
+        if float(wait) > OLD_SEARCH_WAIT:
+            text += f', over the old {OLD_SEARCH_WAIT} s limit'
+        text += ')'
+    return text
+
+
+def fallback_lines(day, path=FALLBACK_LOG):
+    """A line per zip code for the last run's Playwright attempts on `day` (#91).
+    A second run that day starts again at attempt 1, so only its attempts count."""
+    by_zip = {}
+    for row in read_csv(path):
+        if row.get('date') != day.isoformat():
+            continue
+        if row.get('attempt') == '1':
+            by_zip[row['zip']] = []
+        by_zip.setdefault(row['zip'], []).append(row)
+    lines = []
+    for zip_code, attempts in by_zip.items():
+        if len(attempts) == 1:
+            lines.append(f'{zip_code}: {attempt_text(attempts[0])}')
+        else:
+            tries = '; '.join(f"try {a['attempt']} {attempt_text(a)}" for a in attempts)
+            lines.append(f'{zip_code}: {tries}')
+    return lines
+
+
+def with_fallback(title, body, tags, note, lines, high):
+    """Make a fallback day stand out (#91). Returns (title, body, tags)."""
+    if not note:
+        return title, body, tags
+    if not high:
+        title = title.replace('Heating oil', 'Fallback scrape', 1)
+    top = '\n'.join([note] + lines)
+    body = f'{top}\n{body}' if body else top
+    return title, body, ['warning'] + tags
+
+
+def vermont_today():
+    return datetime.now(ZoneInfo('America/New_York')).date()
 
 
 def price_on_or_before(rows, day):
@@ -318,23 +383,27 @@ def run_url():
     return f'{server}/{repo}/actions/runs/{run_id}'
 
 
-def build_failure_message():
-    """Return (title, body, tag, click) for a failed scrape (issue #38)."""
+def build_failure_message(day=None):
+    """Return (title, body, tag, click) for a failed scrape (issue #38). If the
+    run fell back to Playwright on `day`, add how that went (#91)."""
     url = run_url()
     body = "Today's prices may be missing. Tap to open the run's log."
     if not url:
         body = "Today's prices may be missing. Check the Run script workflow."
+    note = fallback_note(day) if day else None
+    if note:
+        body = '\n'.join([body, note] + fallback_lines(day))
     return 'Heating oil scrape failed', body, 'warning', url
 
 
-def send(title, body, tag, click=None, priority=None):
+def send(title, body, tags, click=None, priority=None):
     # JSON publishing keeps the non-ASCII arrows out of HTTP headers.
     server = os.environ.get('NTFY_SERVER') or 'https://ntfy.sh'
     payload = {
         'topic': os.environ['NTFY_TOPIC'],
         'title': title,
         'message': body,
-        'tags': [tag],
+        'tags': [tags] if isinstance(tags, str) else tags,
         'click': click or os.environ.get('SITE_URL') or DEFAULT_SITE_URL,
     }
     if priority:
@@ -352,7 +421,7 @@ def send(title, body, tag, click=None, priority=None):
 
 def main(argv):
     if '--failure' in argv:
-        title, body, tag, click = build_failure_message()
+        title, body, tag, click = build_failure_message(vermont_today())
         if '--dry-run' in argv:
             print(title)
             print(body)
@@ -371,13 +440,14 @@ def main(argv):
     if since:
         body = f'{body}\n{since}' if body else since
     note = fallback_note(rows[-1][0])
-    if note:
-        body = f'{body}\n{note}' if body else note
+    title, body, tags = with_fallback(title, body, [tag], note, fallback_lines(rows[-1][0]), high)
     # A reminder (still under target) doesn't break a quiet day; a high alert does.
     quiet = is_quiet(rows) and not high and not note and '--always' not in argv
     if '--dry-run' in argv:
         print(title)
         print(body)
+        if 'warning' in tags:
+            print('(warning tag: ntfy shows a warning sign before the title)')
         if high:
             print('(high priority)')
         if quiet:
@@ -390,7 +460,7 @@ def main(argv):
         print('NTFY_TOPIC not set; skipping notification')
         return
     # 4 = high, as for the failure alert.
-    send(title, body, tag, priority=4 if high else None)
+    send(title, body, tags, priority=4 if high else None)
 
 
 if __name__ == '__main__':
