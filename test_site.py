@@ -82,3 +82,62 @@ def test_page_loads_data_and_draws_charts(page, site_url, path, charts):
     cell_errors = page.locator('.observablehq--error').all_inner_texts()
     assert not cell_errors, f'{path} shows errors: {cell_errors}'
     assert not errors, f'{path} threw: {errors}'
+
+
+# The combined chart on Overview (issue #86): hovering anywhere over it shows
+# the HTML tooltip with a price or "no price" for every line that's on, and a
+# range picked in the link or the Start box still draws the chart.
+OVERVIEW_SVG = 'main .chart-card svg[class^="plot-"]'
+TOOLTIP = 'main .chart-card .hover-tooltip'
+
+
+def hover_across(page, steps=60):
+    """Move the pointer across the chart, left to right and back, and return
+    (x, tooltip text) for each stop where the tooltip was hidden or had no
+    price in it."""
+    box = page.locator(OVERVIEW_SVG).bounding_box()
+    y = box['y'] + box['height'] * 0.4
+    xs = [box['x'] + 45 + i * (box['width'] - 60) / steps for i in range(steps + 1)]
+    bad = []
+    for x in xs + xs[::-1]:
+        page.mouse.move(x, y)
+        tip = page.locator(TOOLTIP)
+        text = '' if tip.get_attribute('hidden') is not None else tip.inner_text()
+        if '$' not in text and 'no price' not in text:
+            bad.append((round(x - box['x']), text))
+    return bad
+
+
+def wait_for_overview(page, url):
+    errors = []
+    page.on('pageerror', lambda e: None if str(e).startswith(BENIGN_ERRORS) else errors.append(str(e)))
+    page.set_viewport_size({'width': 1200, 'height': 900})
+    page.goto(url)
+    page.wait_for_function(f'({COUNT_DRAWN_CHARTS})() >= 1', timeout=30_000)
+    return errors
+
+
+@pytest.mark.parametrize('query', ['', '?start=2026-09-06', '?start=2026-10-19', '?start=2026-10-19&end=2026-10-20'])
+def test_combined_chart_tooltip_everywhere(page, site_url, query):
+    errors = wait_for_overview(page, site_url + '/' + query)
+    bad = hover_across(page)
+    cell_errors = page.locator('.observablehq--error').all_inner_texts()
+    assert not cell_errors, f'shows errors: {cell_errors}'
+    assert not errors, f'threw: {errors}'
+    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]}'
+
+
+def test_combined_chart_start_box(page, site_url):
+    """Picking Oct 19 in the Start box redraws the chart with its lines."""
+    errors = wait_for_overview(page, site_url + '/')
+    start = page.locator('main .range-controls input[type=date]').first
+    start.fill('2026-10-19')
+    start.dispatch_event('input')
+    page.wait_for_function('location.search.includes("start=2026-10-19")', timeout=10_000)
+    page.wait_for_timeout(500)
+    assert page.evaluate(COUNT_DRAWN_CHARTS) >= 1, 'chart drew nothing after picking Oct 19'
+    bad = hover_across(page)
+    cell_errors = page.locator('.observablehq--error').all_inner_texts()
+    assert not cell_errors, f'shows errors: {cell_errors}'
+    assert not errors, f'threw: {errors}'
+    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]}'
