@@ -266,7 +266,7 @@ def test_fallback_day_stands_out(tmp_path):
     day = date(2026, 12, 5)
     note = fallback_note(day, log)
     title, body, tags = with_fallback('Heating oil: $4.505/gal', '1 day: – $0.000 (+0.0%)',
-                                      ['heavy_minus_sign'], note, fallback_lines(day, fb), False)
+                                      ['heavy_minus_sign'], note, fallback_lines(day, fb))
     assert title == 'Fallback scrape: $4.505/gal'
     assert tags == ['warning', 'heavy_minus_sign']
     assert body.splitlines() == [
@@ -280,7 +280,7 @@ def test_price_alert_keeps_the_title_on_a_fallback_day(tmp_path):
     log, fb = fallback_files(tmp_path, '2026-12-05,05048,1,ok,2.0,8.0\n')
     day = date(2026, 12, 5)
     title, _, tags = with_fallback('Lowest since Jul 15: $4.1/gal', 'x', ['chart_with_downwards_trend'],
-                                   fallback_note(day, log), fallback_lines(day, fb), True)
+                                   fallback_note(day, log), fallback_lines(day, fb))
     assert title == 'Lowest since Jul 15: $4.1/gal'
     assert tags[0] == 'warning'
 
@@ -289,7 +289,19 @@ def test_json_day_is_unchanged(tmp_path):
     log, fb = fallback_files(tmp_path, '', source='json')
     day = date(2026, 12, 5)
     assert with_fallback('Heating oil: $4.5/gal', 'x', ['t'], fallback_note(day, log),
-                         fallback_lines(day, fb), False) == ('Heating oil: $4.5/gal', 'x', ['t'])
+                         fallback_lines(day, fb)) == ('Heating oil: $4.5/gal', 'x', ['t'])
+
+
+def test_fallback_label_on_a_target_crossing_day(tmp_path):
+    # The crossing is high priority but "Heating oil" still leads, so the
+    # fallback label replaces it (#88 review).
+    log, fb = fallback_files(tmp_path, '2026-12-05,05048,1,ok,2.0,8.0\n')
+    rows = prices(('2026-11-20', 4.30), ('2026-12-04', 4.60), ('2026-12-05', 4.40))
+    title, body, high = notification(rows, 4.50)
+    assert high
+    day = date(2026, 12, 5)
+    title, _, _ = with_fallback(title, body, ['t'], fallback_note(day, log), fallback_lines(day, fb))
+    assert title == 'Fallback scrape · under $4.50: $4.400/gal (▼ $0.200)'
 
 
 def test_failure_after_fallback_includes_the_attempts(tmp_path, monkeypatch):

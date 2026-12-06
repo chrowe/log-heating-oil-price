@@ -135,12 +135,14 @@ def fallback_lines(day, path=FALLBACK_LOG):
     return lines
 
 
-def with_fallback(title, body, tags, note, lines, high):
-    """Make a fallback day stand out (#91). Returns (title, body, tags)."""
+def with_fallback(title, body, tags, note, lines):
+    """Make a fallback day stand out (#91). Returns (title, body, tags).
+    "Fallback scrape" takes the place of "Heating oil" when that still leads
+    the title, so a price alert that leads it stays (even a high-priority day
+    led by "Heating oil · under $X", the target crossing)."""
     if not note:
         return title, body, tags
-    if not high:
-        title = title.replace('Heating oil', 'Fallback scrape', 1)
+    title = title.replace('Heating oil', 'Fallback scrape', 1)
     top = '\n'.join([note] + lines)
     body = f'{top}\n{body}' if body else top
     return title, body, ['warning'] + tags
@@ -429,7 +431,7 @@ def main(argv):
     alerts = find_alerts(rows, read_dealers(), read_target(os.environ.get('TARGET_PRICE')))
     title, body, high = with_alerts(title, body, alerts)
     note = fallback_note(rows[-1][0])
-    title, body, tags = with_fallback(title, body, [tag], note, fallback_lines(rows[-1][0]), high)
+    title, body, tags = with_fallback(title, body, [tag], note, fallback_lines(rows[-1][0]))
     # A reminder (still under target) doesn't break a quiet day; a high alert does.
     quiet = is_quiet(rows) and not high and not note and '--always' not in argv
     if '--dry-run' in argv:
