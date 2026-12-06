@@ -95,6 +95,7 @@ def hover_across(page, steps=60):
     """Move the pointer across the chart, left to right and back, and return
     (x, tooltip text) for each stop where the tooltip was hidden or had no
     price in it."""
+    page.locator(OVERVIEW_SVG).scroll_into_view_if_needed()
     box = page.locator(OVERVIEW_SVG).bounding_box()
     y = box['y'] + box['height'] * 0.4
     xs = [box['x'] + 45 + i * (box['width'] - 60) / steps for i in range(steps + 1)]
@@ -106,26 +107,6 @@ def hover_across(page, steps=60):
         if '$' not in text and 'no price' not in text:
             bad.append((round(x - box['x']), text))
     return bad
-
-
-def diagnose(page):
-    """What the chart and tooltip look like, for a failure message."""
-    box = page.locator(OVERVIEW_SVG).bounding_box()
-    x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] * 0.4
-    return str(box) + ' scrollY=' + str(page.evaluate('scrollY')) + ' ' + page.evaluate("""([x, y]) => {
-      const el = document.elementFromPoint(x, y);
-      const path = [];
-      for (let e = el; e && path.length < 8; e = e.parentElement) path.push(e.tagName + '.' + (e.getAttribute('class') || ''));
-      return path.join(' < ');
-    }""", [x, y]) + ' ' + page.evaluate("""() => {
-      const tips = [...document.querySelectorAll('.hover-tooltip')];
-      const svgs = [...document.querySelectorAll('main .chart-card svg[class^="plot-"]')];
-      return JSON.stringify({
-        tips: tips.map(t => ({hidden: t.hidden, html: t.outerHTML.slice(0, 300), connected: t.isConnected})),
-        svgs: svgs.map(s => ({w: s.getAttribute('width'), marks: [...s.querySelectorAll('g[aria-label]')].map(g => g.getAttribute('aria-label')), parent: s.parentElement.className})),
-        search: location.search
-      });
-    }""")
 
 
 def wait_for_overview(page, url):
@@ -144,7 +125,7 @@ def test_combined_chart_tooltip_everywhere(page, site_url, query):
     cell_errors = page.locator('.observablehq--error').all_inner_texts()
     assert not cell_errors, f'shows errors: {cell_errors}'
     assert not errors, f'threw: {errors}'
-    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]} {diagnose(page)}'
+    assert not bad, f'{len(bad)} stops with an empty or missing tooltip: {bad[:10]}'
 
 
 def test_combined_chart_start_box(page, site_url):
