@@ -33,15 +33,6 @@ title: Overview
   color: var(--theme-background);
 }
 
-/* Controls on the left, "Showing ... Reset zoom" on the right. */
-.range-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.5rem 1rem;
-}
-
 /* Line colours (issue #86), from the dataviz skill's validated palette:
    Irving is the site's blue and its average the text colour, as before; EIA
    Vermont pink, New England teal, Co-op green, Trono amber. The solid lines
@@ -141,9 +132,13 @@ title: Overview
     color-mix(in srgb, var(--line-irving) 25%, transparent);
 }
 
-/* Room between the date controls and "Showing ... Reset zoom". */
-.chart-card .range-bar {
-  row-gap: 0.5rem;
+/* Reset zoom after the presets, a little apart from them. */
+.range-controls .reset-zoom {
+  margin-left: 0.25rem;
+}
+
+.range-controls .reset-zoom[hidden] {
+  display: none;
 }
 
 .hover-tooltip {
@@ -226,7 +221,7 @@ ${staleWarning}
   <div class="card chart-card">
     <h2 class="chart-title">Heating oil prices</h2>
     <p class="chart-subtitle">Tap a name to show or hide its line. Hover or tap the chart for that day's prices. Grey dashes mark major events.</p>
-    <div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>
+    ${rangeControls}
     ${lineToggles}${
     resize((width) => addHoverTooltip(addZoom(Plot.plot({
       width,
@@ -284,7 +279,7 @@ ${staleWarning}
 // Dates are UTC midnight (see components/data.js); format them in UTC too,
 // so they don't show up a day early in US time zones.
 import {loadDealers, loadPrices} from "./components/data.js";
-import {addZoom, formatLongDay, zoomHint, zoomStatus} from "./components/zoom.js";
+import {addZoom, formatLongDay, zoomHint} from "./components/zoom.js";
 
 const formatDate = d3.utcFormat("%Y-%m-%d");
 
@@ -411,7 +406,11 @@ endInput.addEventListener("focusout", showRange);
 
 // "All" is the reset: it shows all the data and clears the dates from the URL.
 const presetButtons = Inputs.button(presets.map(name => [name, () => setRange(presetRange(name, fullRange))]));
-const rangeControls = html`<div class="range-controls">${startInput}${endInput}${presetButtons}</div>`;
+// Reset zoom sits right after the presets (Chris, issue #86), shown only
+// while zoomed in. The Start and End inputs already show the dates, so this
+// chart doesn't repeat them in a "Showing ..." line.
+const resetButton = html`<button type="button" class="reset-zoom" hidden onclick=${resetRange}>Reset zoom</button>`;
+const rangeControls = html`<div class="range-controls">${startInput}${endInput}${presetButtons}${resetButton}</div>`;
 ```
 
 ```js
@@ -423,6 +422,7 @@ if (+endInput.value !== +chartRange.end) endInput.value = chartRange.end;
 // Mark the preset that matches the range ("All" at the full range), so it's
 // clear which one is on and that "All" goes back to everything.
 const shownPreset = activePreset(chartRange, fullRange);
+resetButton.hidden = sameRange(chartRange, fullRange);
 presetButtons.querySelectorAll("button").forEach((button, i) => {
   button.classList.toggle("active", presets[i] === shownPreset);
   button.setAttribute("aria-pressed", presets[i] === shownPreset);
