@@ -19,18 +19,23 @@ Optional env vars:
   TARGET_PRICE alert when the Irving price drops below this, e.g. 4.25
 
 Alerts (issue #5): on a day worth acting on, the same notification starts its
-title with the alert, adds a line about it, and is sent at high priority:
+title with the alert and is sent at high priority:
   - a new 30-day low (lower than every price in the 30 days before it),
     headlined with the real span, e.g. "Lowest since Jul 15",
-  - the price crossing below TARGET_PRICE (an Actions repository variable;
-    every later day under it gets a reminder line at normal priority),
-  - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv).
+  - the price crossing below TARGET_PRICE (an Actions repository variable),
+  - the cheapest dealer changing in either zip code (oil_prices_by_dealer.csv),
+    which also adds a line per zip above the changes.
 
-Quiet days (issue #5): no notification when the price has moved less than 1%
-since the last day that was notified (so weekends and tiny moves are skipped,
-but a slow drift still gets through), unless there's an alert or a Playwright
-fallback note. The last notified day is worked out by replaying the CSV, so
-no state is kept. --always sends anyway (notify.yml's test sends use it).
+Under the target (issue #88): every day the price is under TARGET_PRICE, the
+title says so after the lead, e.g. "Lowest since Jul 15 · under $4.50: ..." or
+"Heating oil · under $4.50: ...". Only the crossing day is high priority.
+
+Quiet days (issues #5, #88): no notification when the price has moved less
+than 1% since the last day that was notified and less than 1% since the day
+before (so weekends and tiny moves are skipped, but a slow drift or a 1% day
+still gets through), unless there's an alert or a Playwright fallback note.
+The last notified day is worked out by replaying the CSV, so no state is kept.
+--always sends anyway (notify.yml's test sends use it).
 
 With --failure it sends a high-priority alert that the scrape failed instead
 (issue #38). Tapping it opens the failed run's log. If the run fell back to
@@ -57,7 +62,7 @@ SCRAPE_LOG = 'scrape_log.csv'
 FALLBACK_LOG = 'fallback_log.csv'
 OLD_SEARCH_WAIT = 5  # seconds: Playwright's default, which #48 raised to 30
 DEFAULT_SITE_URL = 'https://log-heating-oil-price.pages.dev/'
-MIN_CHANGE = 0.01  # 1%: smaller moves since the last notification are skipped
+MIN_CHANGE = 0.01  # 1%: smaller moves since the last notification and since yesterday are skipped
 PERIODS = [(1, '1 day'), (7, '7 days'), (30, '30 days')]
 
 
@@ -130,12 +135,14 @@ def fallback_lines(day, path=FALLBACK_LOG):
     return lines
 
 
-def with_fallback(title, body, tags, note, lines, high):
-    """Make a fallback day stand out (#91). Returns (title, body, tags)."""
+def with_fallback(title, body, tags, note, lines):
+    """Make a fallback day stand out (#91). Returns (title, body, tags).
+    "Fallback scrape" takes the place of "Heating oil" when that still leads
+    the title, so a price alert that leads it stays (even a high-priority day
+    led by "Heating oil · under $X", the target crossing)."""
     if not note:
         return title, body, tags
-    if not high:
-        title = title.replace('Heating oil', 'Fallback scrape', 1)
+    title = title.replace('Heating oil', 'Fallback scrape', 1)
     top = '\n'.join([note] + lines)
     body = f'{top}\n{body}' if body else top
     return title, body, ['warning'] + tags
@@ -211,24 +218,13 @@ def new_low(rows, days=30):
         return None
     # The alert fires on a 30-day low, but the headline names the real span,
     # e.g. "Lowest since Jul 15", since that says how good the price is.
+    # The title says it all, so there's no body line (#88).
     since = last_price_at_or_below(rows, current)
     if since is None:
         title = 'Lowest price on record'
-        line = f'Lowest price on record (since {rows[0][0]:%b %-d, %Y})'
     else:
         title = f'Lowest since {since:%b %-d}' + ('' if since.year == today.year else f', {since.year}')
-        line = f'Lowest since {since:%b %-d, %Y} ({span_text(today - since)}; alerts on a new {days}-day low)'
-    return {'title': title, 'line': line, 'high': True}
-
-
-def span_text(delta):
-    """'5 weeks', '4 months', '2 years' for a timedelta of at least 30 days."""
-    days = delta.days
-    if days < 60:
-        return f'{days // 7} weeks'
-    if days < 730:
-        return f'{round(days / 30.44)} months'
-    return f'{days // 365} years'
+    return {'title': title, 'line': None, 'high': True}
 
 
 def last_price_at_or_below(rows, price):
@@ -249,16 +245,16 @@ def read_target(value):
 
 
 def under_target(rows, target):
-    """An alert on the day the price crosses below `target`, a reminder after."""
+    """An alert on the day the price crosses below `target`, a reminder after.
+    Either way it goes in the title after the lead (#88), with no body line."""
     if target is None:
         return None
     current = rows[-1][1]
     if current >= target:
         return None
     crossed = len(rows) < 2 or rows[-2][1] >= target
-    return {'title': f'Under your ${target:.2f} target',
-            'line': f'Under your ${target:.2f} target',
-            'high': crossed}
+    return {'title': f'under ${target:.2f}', 'line': None, 'high': crossed,
+            'suffix': True}
 
 
 def read_dealers(path=DEALER_FILE):
@@ -325,52 +321,50 @@ def find_alerts(rows, by_zip, target):
 
 
 def with_alerts(title, body, alerts):
-    """Add alert lines above the changes, and lead the title with the first
-    alert that is high priority. Returns (title, body, high)."""
+    """Add alert lines above the changes, lead the title with the first high
+    alert that isn't the target, and add "· under $X" after the lead when the
+    price is under the target (#88). Returns (title, body, high)."""
     if not alerts:
         return title, body, False
-    lines = '\n'.join(a['line'] for a in alerts)
-    body = f'{lines}\n{body}' if body else lines
-    high = [a for a in alerts if a['high']]
-    if high:
-        title = title.replace('Heating oil', high[0]['title'], 1)
-    return title, body, bool(high)
+    lines = '\n'.join(a['line'] for a in alerts if a['line'])
+    if lines:
+        body = f'{lines}\n{body}' if body else lines
+    leads = [a for a in alerts if a['high'] and not a.get('suffix')]
+    lead = leads[0]['title'] if leads else 'Heating oil'
+    suffixes = [a['title'] for a in alerts if a.get('suffix')]
+    title = title.replace('Heating oil', ' · '.join([lead] + suffixes), 1)
+    return title, body, any(a['high'] for a in alerts)
 
 
 def last_notified(rows, min_change=MIN_CHANGE):
     """(date, price) of the last day before the latest that was notified.
 
     Replays the CSV: the first day is notified, then each day whose price
-    moved at least `min_change` from the last notified price. Alerts aren't
-    replayed, so a day notified only for an alert doesn't count; that only
-    makes the next notification come a little sooner.
+    moved at least `min_change` from the last notified price or from the day
+    before (#88). Alerts aren't replayed, so a day notified only for an alert
+    doesn't count; that only makes the next notification come a little sooner.
     """
     base = rows[0]
-    for day in rows[1:-1]:
-        if abs(day[1] - base[1]) >= min_change * base[1]:
-            base = day
+    for i in range(1, len(rows) - 1):
+        if not moved_less(rows[i][1], base[1], rows[i - 1][1], min_change):
+            base = rows[i]
     return base
+
+
+def moved_less(price, base, yesterday, min_change):
+    """True if `price` moved less than `min_change` from both `base` and
+    `yesterday`, as the message shows it (rounded to 0.1%), so a day that
+    reads "-1.0%" counts as a 1% move (#88)."""
+    return all(round(abs(price - p) / p * 100, 1) < min_change * 100 for p in (base, yesterday))
 
 
 def is_quiet(rows, min_change=MIN_CHANGE):
     """True if the latest price moved less than `min_change` since the last
-    notified day."""
+    notified day and since the day before."""
     if len(rows) < 2:
         return False
     _, base = last_notified(rows, min_change)
-    return abs(rows[-1][1] - base) < min_change * base
-
-
-def since_line(rows, min_change=MIN_CHANGE):
-    """"Since 2026-11-24: ▼ ..." when the last notified day isn't the day
-    before, so small daily moves that add up are visible. Else None."""
-    if len(rows) < 3:
-        return None
-    day, base = last_notified(rows, min_change)
-    if day == rows[-2][0]:
-        return None
-    text, _ = format_change(rows[-1][1], base)
-    return f'Since {day.isoformat()}: {text}'
+    return moved_less(rows[-1][1], base, rows[-2][1], min_change)
 
 
 def run_url():
@@ -436,11 +430,8 @@ def main(argv):
     title, body, tag = build_message(rows)
     alerts = find_alerts(rows, read_dealers(), read_target(os.environ.get('TARGET_PRICE')))
     title, body, high = with_alerts(title, body, alerts)
-    since = since_line(rows)
-    if since:
-        body = f'{body}\n{since}' if body else since
     note = fallback_note(rows[-1][0])
-    title, body, tags = with_fallback(title, body, [tag], note, fallback_lines(rows[-1][0]), high)
+    title, body, tags = with_fallback(title, body, [tag], note, fallback_lines(rows[-1][0]))
     # A reminder (still under target) doesn't break a quiet day; a high alert does.
     quiet = is_quiet(rows) and not high and not note and '--always' not in argv
     if '--dry-run' in argv:
@@ -451,10 +442,11 @@ def main(argv):
         if high:
             print('(high priority)')
         if quiet:
-            print('(quiet day: less than 1% change since the last notification, so nothing would be sent)')
+            print('(quiet day: less than 1% change since the last notification and since yesterday, '
+                  'so nothing would be sent)')
         return
     if quiet:
-        print('Price moved less than 1% since the last notification; skipping')
+        print('Price moved less than 1% since the last notification and since yesterday; skipping')
         return
     if not os.environ.get('NTFY_TOPIC'):
         print('NTFY_TOPIC not set; skipping notification')
