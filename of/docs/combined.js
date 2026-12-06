@@ -27,11 +27,14 @@ const KNOWN_DEALER_SHORT = {
   "Trono Fuels": "Trono"
 };
 
-// Categorical colours in a fixed order (the dataviz skill's validated
-// palette), so a line keeps its colour when others are turned off. Irving and
-// its average share the site's focus colour, as on the old chart.
-const IRVING_COLOR = "var(--theme-foreground-focus)";
-const SERIES_COLORS = ["#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#8a6dd8", "#c2410c"];
+// Each line's colour is a CSS variable set in index.md's <style>, with light
+// and dark values, so a line keeps its colour when others are turned off.
+// Dealers without their own variable take the next of the spare colours.
+const KNOWN_DEALER_COLORS = {
+  "Energy Co-op of Vermont": "var(--line-coop)",
+  "Trono Fuels": "var(--line-trono)"
+};
+const SPARE_COLORS = ["#9887ef", "#e76624", "#eb6263"];
 
 // "Energy Co-op of Vermont" -> "coop"; anything else -> a slug of its label.
 export function dealerKey(label) {
@@ -48,13 +51,13 @@ export function chartLines(dealers) {
     .filter(label => label !== "Irving Oil")
     .sort((a, b) => a.localeCompare(b));
   return [
-    {key: "irving", label: "Irving (Eastrise)", short: "Irving", kind: "irving", color: IRVING_COLOR},
-    {key: "avg", label: "30-day average and range", short: "30-day avg", kind: "avg", color: IRVING_COLOR},
-    {key: "vt", label: "EIA Vermont", short: "EIA VT", kind: "eia", area: "Vermont", color: SERIES_COLORS[0]},
-    {key: "ne", label: "EIA New England", short: "EIA NE", kind: "eia", area: "New England", color: SERIES_COLORS[1]},
+    {key: "irving", label: "Irving (Eastrise)", short: "Irving", kind: "irving", color: "var(--line-irving)"},
+    {key: "avg", label: "30-day average and range", short: "30-day avg", kind: "avg", color: "var(--line-avg)"},
+    {key: "vt", label: "EIA Vermont", short: "EIA VT", kind: "eia", area: "Vermont", color: "var(--line-vt)"},
+    {key: "ne", label: "EIA New England", short: "EIA NE", kind: "eia", area: "New England", color: "var(--line-ne)"},
     ...dealerLabels.map((label, i) => ({
       key: dealerKey(label), label, short: KNOWN_DEALER_SHORT[label] ?? label, kind: "dealer", dealer: label,
-      color: SERIES_COLORS[(i + 2) % SERIES_COLORS.length]
+      color: KNOWN_DEALER_COLORS[label] ?? SPARE_COLORS[i % SPARE_COLORS.length]
     }))
   ];
 }

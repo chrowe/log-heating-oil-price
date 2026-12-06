@@ -42,37 +42,108 @@ title: Overview
   gap: 0.5rem 1rem;
 }
 
+/* Line colours (issue #86), from the dataviz skill's validated palette:
+   Irving is the site's blue and its average the text colour, as before; EIA
+   Vermont pink, New England teal, Co-op green, Trono amber. The solid lines
+   are all well apart. EIA lines are also dashed, which is what tells New
+   England's teal from Co-op's green. combined.js refers to these by name. */
+:root {
+  --line-irving: var(--theme-foreground-focus);
+  --line-avg: var(--theme-foreground);
+  --line-vt: #e24d8b;
+  --line-ne: #00a888;
+  --line-coop: #008a17;
+  --line-trono: #d28e05;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --line-coop: #0aac23;
+  }
+}
+
+.chart-title {
+  margin: 0;
+}
+
+.chart-subtitle {
+  margin: 0.15rem 0 0.75rem;
+  max-width: none;
+  font-size: 0.85rem;
+  color: var(--theme-foreground-muted);
+}
+
+/* The toggles are chips: the swatch and name inside a rounded outline, one
+   row that wraps cleanly. A line that's off fades out. The checkbox itself
+   is hidden but still takes focus and clicks, through its label. */
 .line-toggles form {
   width: auto;
-  margin: 0.5rem 0 0;
+  max-width: none;
+  margin: 0.6rem 0 0.25rem;
 }
 
 .line-toggles form > div {
+  display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem 1rem;
+  gap: 0.4rem;
 }
 
 .line-toggles label {
   display: inline-flex;
   align-items: center;
-  gap: 0.35em;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--theme-foreground-faint);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+}
+
+.line-toggles input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
   margin: 0;
 }
 
-/* A short line in the series colour beside each toggle, so the toggles are
-   also the legend. The average gets a thick line over a shaded band. */
+.line-toggles label:has(input:not(:checked)) {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.line-toggles label:has(input:focus-visible) {
+  outline: 2px solid var(--theme-foreground-focus);
+  outline-offset: 1px;
+}
+
+/* A short line in the series colour, so the chips are also the legend. EIA
+   is dashed like its line; the average is a thick line over a shaded band. */
 .line-swatch {
   display: inline-block;
+  flex: none;
   width: 1.1em;
   height: 0;
-  border-top: 2px solid var(--swatch);
+  border-top: 2.5px solid var(--swatch);
+}
+
+.line-swatch-eia {
+  border-top-style: dashed;
 }
 
 .line-swatch-avg {
-  height: 0.6em;
+  height: 0.65em;
   border-top: none;
   background: linear-gradient(var(--swatch), var(--swatch)) center / 100% 3px no-repeat,
-    color-mix(in srgb, var(--swatch) 15%, transparent);
+    color-mix(in srgb, var(--line-irving) 25%, transparent);
+}
+
+/* Room between the date controls and "Showing ... Reset zoom". */
+.chart-card .range-bar {
+  row-gap: 0.5rem;
 }
 
 .hover-tooltip {
@@ -151,11 +222,13 @@ ${staleWarning}
   ${dealerCard}
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 640px;">
-  <div class="card chart-card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${lineToggles}${
+<div class="grid grid-cols-1" style="grid-auto-rows: 660px;">
+  <div class="card chart-card">
+    <h2 class="chart-title">Heating oil prices</h2>
+    <p class="chart-subtitle">Tap a name to show or hide its line. Hover or tap the chart for that day's prices. Grey dashes mark major events.</p>
+    <div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>
+    ${lineToggles}${
     resize((width) => addHoverTooltip(addZoom(Plot.plot({
-      title: "Heating oil prices",
-      subtitle: "Irving's daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded), EIA's weekly averages and the other dealers' quotes. Energy Co-op quotes for 125 gallons, the others for 300. Dashed lines mark major events. Hover, click or tap for every price on a day.",
       width,
       // Set the x range from the chosen range: the average and band need the
       // 29 days before the start, which shouldn't widen the chart.
@@ -164,17 +237,18 @@ ${staleWarning}
       marks: [
         Plot.ruleY([0]),
         ...(shown.has("avg") ? [
-          Plot.areaY(rangeDays, {x: "date", y1: d => d.values.avg?.min ?? NaN, y2: d => d.values.avg?.max ?? NaN, fill: lineColor.avg, fillOpacity: 0.15}),
+          Plot.areaY(rangeDays, {x: "date", y1: d => d.values.avg?.min ?? NaN, y2: d => d.values.avg?.max ?? NaN, fill: "var(--line-irving)", fillOpacity: 0.15}),
           Plot.lineY(rangeDays, {x: "date", y: d => d.values.avg?.price ?? NaN, stroke: lineColor.avg, strokeWidth: 2.5})
         ] : []),
         ...(shown.has("irving") ? [Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: lineColor.irving, strokeWidth: 1})] : []),
-        // EIA's weekly averages as steps, broken over the summer (eia.js).
+        // EIA's weekly averages as dashed steps, broken over the summer
+        // (eia.js). The dashes also tell them from the dealers' lines.
         ...chartLineDefs.filter(l => l.kind === "eia" && shown.has(l.key)).map(l => Plot.lineY(
-          eiaChartRows.filter(d => d.area === l.area), {x: "date", y: "price", curve: "step-after", stroke: l.color, strokeWidth: 1.5, clip: true}
+          eiaChartRows.filter(d => d.area === l.area), {x: "date", y: "price", curve: "step-after", stroke: l.color, strokeWidth: 2, strokeDasharray: "6,3", clip: true}
         )),
         // Dealers, broken on days they had no price (dealers.js).
         ...chartLineDefs.filter(l => l.kind === "dealer" && shown.has(l.key)).map(l => Plot.lineY(
-          dealerChartRows.filter(d => d.label === l.dealer), {x: "date", y: "price", stroke: l.color, strokeWidth: 1.5, clip: true}
+          dealerChartRows.filter(d => d.label === l.dealer), {x: "date", y: "price", stroke: l.color, strokeWidth: 2, clip: true}
         )),
         // Events (issue #35): a dashed rule on the day, labelled at the top,
         // as in Plot's static annotations examples. Labels in the right half

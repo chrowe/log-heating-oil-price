@@ -37,7 +37,9 @@ export function addZoom(plot, onZoom, onReset) {
 // right, only while zoomed in.
 export function zoomStatus(range, full, reset, format) {
   const zoomed = !sameRange(range, full);
-  return html`<div class="zoom-status">${zoomed ? html`<span>Showing ${format(range.start)} – ${format(range.end)}</span><button type="button" onclick=${reset}>Reset zoom</button>` : ""}</div>`;
+  // Two separate children (not one template), so the flex gap applies
+  // between the text and the button.
+  return html`<div class="zoom-status">${zoomed ? html`<span>Showing ${format(range.start)} – ${format(range.end)}</span>` : ""}${zoomed ? html`<button type="button" onclick=${reset}>Reset zoom</button>` : ""}</div>`;
 }
 
 export const zoomHint = () => html`<p class="zoom-hint">Drag across the chart to zoom in. Double-click or double-tap it to zoom back out.</p>`;

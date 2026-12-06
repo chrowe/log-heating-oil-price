@@ -10,7 +10,8 @@ import {html} from "npm:htl";
 export function addHoverTooltip(plot, render, {x: xField = "date"} = {}) {
   const x = plot.scale("x");
   // With a title, Plot returns a <figure> around the <svg>; the box goes in
-  // the figure, so the title and subtitle don't need measuring.
+  // the figure, so the title and subtitle stay above it. Without a title (the Overview
+  // chart has its title in the card), the <svg> is wrapped in a <div>.
   const svg = plot instanceof SVGSVGElement ? plot : plot.querySelector("svg");
   const root = plot instanceof SVGSVGElement ? html`<div class="hover-root">${plot}</div>` : plot;
   root.style.position = "relative";
@@ -23,8 +24,11 @@ export function addHoverTooltip(plot, render, {x: xField = "date"} = {}) {
     box.hidden = false;
     const px = x.apply(row[xField]);
     const middle = (Math.min(...x.range) + Math.max(...x.range)) / 2;
-    box.style.left = `${svg.offsetLeft + px}px`;
-    box.style.top = `${svg.offsetTop + 4}px`;
+    // An <svg> has no offsetLeft/offsetTop, so measure it against the root.
+    const rootBox = root.getBoundingClientRect();
+    const svgBox = svg.getBoundingClientRect();
+    box.style.left = `${svgBox.left - rootBox.left + px}px`;
+    box.style.top = `${svgBox.top - rootBox.top + Math.min(...plot.scale("y").range) + 4}px`;
     box.style.transform = px > middle ? "translateX(calc(-100% - 8px))" : "translateX(8px)";
   });
   return root;
