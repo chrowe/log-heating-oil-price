@@ -96,20 +96,38 @@ const formats = {
   shortGallons: g => g.replace(" gallons", " gal")
 };
 
-test("tooltip lists only the lines that are on, in line order", () => {
-  assert.deepEqual(tooltipRows(rows.find(r => iso(r.date) === "2026-11-02"), lines, ["coop", "irving", "vt", "avg"], formats), [
-    ["Irving (Eastrise)", "$4.50"],
-    ["30-day average and range", "$4.75 ($4.50–$5.00)"],
-    ["EIA Vermont", "$5.00 (week of 2026-11-02)"],
-    ["Energy Co-op of Vermont", "$4.80 · 125 gal"]
+const short = list => list.map(({label, value, detail}) => [label, value, detail]);
+
+test("tooltip lists only the lines that are on, in line order, with short names", () => {
+  assert.deepEqual(short(tooltipRows(rows.find(r => iso(r.date) === "2026-11-02"), lines, ["coop", "irving", "vt", "avg"], formats)), [
+    ["Irving", "$4.50", ""],
+    ["30-day avg", "$4.75", "$4.50–$5.00"],
+    ["EIA VT", "$5.00", "wk of 2026-11-02"],
+    ["Co-op", "$4.80", "125 gal"]
   ]);
 });
 
+test("tooltip rows carry the line's key and colour for the swatch", () => {
+  const [row] = tooltipRows(rows[0], lines, ["vt"], formats);
+  assert.equal(row.key, "vt");
+  assert.equal(row.color, lines.find(l => l.key === "vt").color);
+});
+
+test("tooltip shows gallons only when they aren't 300", () => {
+  const nov2 = rows.find(r => iso(r.date) === "2026-11-02");
+  assert.deepEqual(short(tooltipRows(nov2, lines, ["trono"], formats)), [["Trono", "$4.90", ""]]);
+});
+
 test("tooltip says no price for a line with none that day", () => {
-  assert.deepEqual(tooltipRows(rows.find(r => iso(r.date) === "2026-11-03"), lines, ["irving", "trono"], formats), [
-    ["Irving (Eastrise)", "no price"],
-    ["Trono Fuels", "no price"]
+  assert.deepEqual(short(tooltipRows(rows.find(r => iso(r.date) === "2026-11-03"), lines, ["irving", "trono"], formats)), [
+    ["Irving", "no price", ""],
+    ["Trono", "no price", ""]
   ]);
+});
+
+test("an unknown dealer's tooltip name is its full name", () => {
+  const [line] = chartLines([{...dealers[1], label: "Bob's Oil"}]).slice(4);
+  assert.equal(line.short, "Bob's Oil");
 });
 
 test("hide in the link: known keys only; no parameter gives null", () => {

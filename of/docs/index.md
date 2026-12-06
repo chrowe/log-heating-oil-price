@@ -75,6 +75,53 @@ title: Overview
     color-mix(in srgb, var(--swatch) 15%, transparent);
 }
 
+.hover-tooltip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--theme-foreground-faintest);
+  border-radius: 6px;
+  background: var(--theme-background);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  font: 12px/1.35 var(--sans-serif);
+  white-space: nowrap;
+}
+
+.hover-date {
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+/* Swatch | name (with a muted note under it) | price, right-aligned. */
+.hover-rows {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+}
+
+.hover-rows .line-swatch {
+  align-self: center;
+}
+
+.hover-label small {
+  display: block;
+  font-size: 11px;
+  color: var(--theme-foreground-muted);
+}
+
+.hover-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.hover-value.hover-none {
+  font-weight: normal;
+  color: var(--theme-foreground-muted);
+}
+
 .stale-warning {
   padding: 0.75rem 1rem;
   border-radius: 8px;
@@ -106,7 +153,7 @@ ${staleWarning}
 
 <div class="grid grid-cols-1" style="grid-auto-rows: 640px;">
   <div class="card chart-card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${lineToggles}${
-    resize((width) => addZoom(Plot.plot({
+    resize((width) => addHoverTooltip(addZoom(Plot.plot({
       title: "Heating oil prices",
       subtitle: "Irving's daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded), EIA's weekly averages and the other dealers' quotes. Energy Co-op quotes for 125 gallons, the others for 300. Dashed lines mark major events. Hover, click or tap for every price on a day.",
       width,
@@ -140,20 +187,13 @@ ${staleWarning}
           filter: d => inRightHalf(d) === right && eventRow(d) === row,
           ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
         }))),
-        // One hover rule and one tooltip for every line that's on (issue
-        // #86). The tooltip sits at the top of the chart, so it reads the
-        // same whichever lines are on, and lists "no price" for a line with
-        // none that day. Click or tap to keep it in place.
+        // One hover rule for every line that's on (issue #86). The tooltip
+        // is HTML (components/hover.js), fed by this rule's pointer.
         ...(shownKeys.length === 0 ? [] : [
-          Plot.ruleX(rangeDays, Plot.pointerX({x: "date", stroke: "var(--theme-foreground-muted)"})),
-          Plot.tip(rangeDays, Plot.pointerX({
-            x: "date", frameAnchor: "top", anchor: "top",
-            channels: Object.fromEntries(chartLineDefs.filter(l => shown.has(l.key)).map(l => [l.label, d => tooltipText(d, l, tooltipFormats)])),
-            format: {x: formatLongDay}
-          }))
+          Plot.ruleX(rangeDays, Plot.pointerX({x: "date", stroke: "var(--theme-foreground-muted)"}))
         ])
       ]
-    }), zoomMainRange, resetRange))
+    }), zoomMainRange, resetRange), renderTooltip))
   }${zoomHint()}</div>
 </div>
 
@@ -329,7 +369,8 @@ const filteredOil = oil.filter(d => d.date >= chartRange.start && d.date <= char
 import {loadEia} from "./components/data.js";
 import {withGaps as eiaWithGaps} from "./eia.js";
 import {withGaps as dealerWithGaps} from "./dealers.js";
-import {chartLines, dailyValues, initialShown, searchWithShown, tooltipText} from "./combined.js";
+import {addHoverTooltip} from "./components/hover.js";
+import {chartLines, dailyValues, initialShown, searchWithShown, tooltipRows} from "./combined.js";
 
 const eia = await loadEia();
 const eiaChartRows = eiaWithGaps(eia);
@@ -375,6 +416,14 @@ if (linesSearch !== location.search) {
   history.replaceState(history.state, "", `${location.pathname}${linesSearch}${location.hash}`);
 }
 try { window.localStorage.setItem(savedLinesKey, searchWithShown("", shownKeys, lineKeys).slice(1)); } catch {}
+```
+
+```js
+// The tooltip for a hovered day: the date, then one row per line that's on,
+// with a swatch, the short name, the price in a right-aligned column and a
+// muted note (the average's range, EIA's week, non-300-gallon quotes).
+const renderTooltip = d => html`<div><div class="hover-date">${formatLongDay(d.date)}</div>
+<div class="hover-rows">${tooltipRows(d, chartLineDefs, shownKeys, tooltipFormats).map(r => html.fragment`<span class="line-swatch line-swatch-${r.kind}" style="--swatch: ${r.color}"></span><span class="hover-label">${r.label}${r.detail ? html`<small>${r.detail}</small>` : ""}</span><span class="hover-value${r.value === "no price" ? " hover-none" : ""}">${r.value}</span>`)}</div></div>`;
 ```
 
 ```js

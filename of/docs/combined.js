@@ -20,6 +20,13 @@ const KNOWN_DEALER_KEYS = {
   "Trono Fuels": "trono"
 };
 
+// Short names for the tooltip, so it stays narrow on a phone. The checkboxes
+// keep the full names.
+const KNOWN_DEALER_SHORT = {
+  "Energy Co-op of Vermont": "Co-op",
+  "Trono Fuels": "Trono"
+};
+
 // Categorical colours in a fixed order (the dataviz skill's validated
 // palette), so a line keeps its colour when others are turned off. Irving and
 // its average share the site's focus colour, as on the old chart.
@@ -41,12 +48,12 @@ export function chartLines(dealers) {
     .filter(label => label !== "Irving Oil")
     .sort((a, b) => a.localeCompare(b));
   return [
-    {key: "irving", label: "Irving (Eastrise)", kind: "irving", color: IRVING_COLOR},
-    {key: "avg", label: "30-day average and range", kind: "avg", color: IRVING_COLOR},
-    {key: "vt", label: "EIA Vermont", kind: "eia", area: "Vermont", color: SERIES_COLORS[0]},
-    {key: "ne", label: "EIA New England", kind: "eia", area: "New England", color: SERIES_COLORS[1]},
+    {key: "irving", label: "Irving (Eastrise)", short: "Irving", kind: "irving", color: IRVING_COLOR},
+    {key: "avg", label: "30-day average and range", short: "30-day avg", kind: "avg", color: IRVING_COLOR},
+    {key: "vt", label: "EIA Vermont", short: "EIA VT", kind: "eia", area: "Vermont", color: SERIES_COLORS[0]},
+    {key: "ne", label: "EIA New England", short: "EIA NE", kind: "eia", area: "New England", color: SERIES_COLORS[1]},
     ...dealerLabels.map((label, i) => ({
-      key: dealerKey(label), label, kind: "dealer", dealer: label,
+      key: dealerKey(label), label, short: KNOWN_DEALER_SHORT[label] ?? label, kind: "dealer", dealer: label,
       color: SERIES_COLORS[(i + 2) % SERIES_COLORS.length]
     }))
   ];
@@ -106,22 +113,30 @@ export function dailyValues({oil, eia, dealers, lines, start, end}) {
   return rows;
 }
 
-// The tooltip's text for one line on one day. A line with no value that day
-// says "no price".
-export function tooltipText(row, line, {formatPrice, formatWeek, shortGallons}) {
+// One tooltip row for one line on one day: {label, value, detail}. label is
+// the line's short name, value the price ("no price" when the line has none
+// that day) and detail a short muted note under it, or "":
+//   avg:    the 30-day range, "$4.71–$5.62"
+//   eia:    the survey week, "wk of Nov 16"
+//   dealer: the gallons, only when they aren't 300 like Irving's ("125 gal")
+export function tooltipEntry(row, line, {formatPrice, formatWeek, shortGallons}) {
   const v = row.values[line.key];
-  if (!v) return "no price";
-  if (line.kind === "avg") return `${formatPrice(v.price)} (${formatPrice(v.min)}–${formatPrice(v.max)})`;
-  if (line.kind === "eia") return `${formatPrice(v.price)} (week of ${formatWeek(v.week)})`;
-  if (line.kind === "dealer") return `${formatPrice(v.price)} · ${shortGallons(v.gallons)}`;
-  return formatPrice(v.price);
+  const entry = {label: line.short ?? line.label, value: "no price", detail: ""};
+  if (!v) return entry;
+  entry.value = formatPrice(v.price);
+  if (line.kind === "avg") entry.detail = `${formatPrice(v.min)}–${formatPrice(v.max)}`;
+  if (line.kind === "eia") entry.detail = `wk of ${formatWeek(v.week)}`;
+  if (line.kind === "dealer" && !/^300\b/.test(String(v.gallons))) entry.detail = shortGallons(v.gallons);
+  return entry;
 }
 
-// The tooltip's lines for one day: [[label, text]], one per line that's on,
-// in the order of `lines`.
+// The tooltip's rows for one day, one per line that's on, in the order of
+// `lines`, each with its line's key and colour for the swatch.
 export function tooltipRows(row, lines, shownKeys, formats) {
   const shown = new Set(shownKeys);
-  return lines.filter(line => shown.has(line.key)).map(line => [line.label, tooltipText(row, line, formats)]);
+  return lines.filter(line => shown.has(line.key)).map(line => ({
+    key: line.key, kind: line.kind, color: line.color, ...tooltipEntry(row, line, formats)
+  }));
 }
 
 // --- The toggles in the link and in this browser ---
