@@ -455,7 +455,7 @@ const lineColor = Object.fromEntries(chartLineDefs.map(l => [l.key, l.color]));
 // Every day of Irving's data, with each line's value that day, for the
 // average, the band and the tooltip.
 const allDayValues = dailyValues({oil, eia, dealers: dealerRows, lines: chartLineDefs, start: fullRange.start, end: fullRange.end});
-const tooltipFormats = {formatPrice, formatWeek: d3.utcFormat("%b %-d"), shortGallons};
+const tooltipFormats = {formatPrice, shortGallons};
 ```
 
 ```js
@@ -495,7 +495,7 @@ try { window.localStorage.setItem(savedLinesKey, searchWithShown("", shownKeys, 
 ```js
 // The tooltip for a hovered day: the date, then one row per line that's on,
 // with a swatch, the short name, the price in a right-aligned column and a
-// muted note (the average's range, EIA's week, non-300-gallon quotes).
+// muted note for quotes that aren't for 300 gallons (Co-op's 125).
 const renderTooltip = d => html`<div><div class="hover-date">${formatLongDay(d.date)}</div>
 <div class="hover-rows">${tooltipRows(d, chartLineDefs, shownKeys, tooltipFormats).map(r => html.fragment`<span class="line-swatch line-swatch-${r.kind}" style="--swatch: ${r.color}"></span><span class="hover-label">${r.label}${r.detail ? html`<small>${r.detail}</small>` : ""}</span><span class="hover-value${r.value === "no price" ? " hover-none" : ""}">${r.value}</span>`)}</div></div>`;
 ```
