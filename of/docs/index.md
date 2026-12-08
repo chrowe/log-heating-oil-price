@@ -33,13 +33,153 @@ title: Overview
   color: var(--theme-background);
 }
 
-/* Controls on the left, "Showing ... Reset zoom" on the right. */
-.range-bar {
+/* Line colours (issue #86), from the dataviz skill's validated palette:
+   Irving is the site's blue and its average the text colour, as before; EIA
+   Vermont pink, New England teal, Co-op green, Trono amber. The solid lines
+   are all well apart. EIA lines are also dashed, which is what tells New
+   England's teal from Co-op's green. combined.js refers to these by name. */
+:root {
+  --line-irving: var(--theme-foreground-focus);
+  --line-avg: var(--theme-foreground);
+  --line-vt: #e24d8b;
+  --line-ne: #00a888;
+  --line-coop: #008a17;
+  --line-trono: #d28e05;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --line-coop: #0aac23;
+  }
+}
+
+.chart-title {
+  margin: 0;
+}
+
+.chart-subtitle {
+  margin: 0.15rem 0 0.75rem;
+  max-width: none;
+  font-size: 0.85rem;
+  color: var(--theme-foreground-muted);
+}
+
+/* The toggles are chips: the swatch and name inside a rounded outline, one
+   row that wraps cleanly. A line that's off fades out. The checkbox itself
+   is hidden but still takes focus and clicks, through its label. */
+.line-toggles form {
+  width: auto;
+  max-width: none;
+  margin: 0.6rem 0 0.25rem;
+}
+
+.line-toggles form > div {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.line-toggles label {
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: 0.4em;
+  margin: 0;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--theme-foreground-faint);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  cursor: pointer;
+  user-select: none;
+}
+
+.line-toggles input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+
+.line-toggles label:has(input:not(:checked)) {
+  opacity: 0.4;
+  border-style: dashed;
+}
+
+.line-toggles label:has(input:focus-visible) {
+  outline: 2px solid var(--theme-foreground-focus);
+  outline-offset: 1px;
+}
+
+/* A short line in the series colour, so the chips are also the legend. EIA
+   is dashed like its line; the average is a thick line over a shaded band. */
+.line-swatch {
+  display: inline-block;
+  flex: none;
+  width: 1.1em;
+  height: 0;
+  border-top: 2.5px solid var(--swatch);
+}
+
+.line-swatch-eia {
+  border-top-style: dashed;
+}
+
+.line-swatch-avg {
+  height: 0.65em;
+  border-top: none;
+  background: linear-gradient(var(--swatch), var(--swatch)) center / 100% 3px no-repeat,
+    color-mix(in srgb, var(--line-irving) 25%, transparent);
+}
+
+/* Reset zoom after the presets, a little apart from them. */
+.range-controls .reset-zoom {
+  margin-left: 0.25rem;
+}
+
+.range-controls .reset-zoom[hidden] {
+  display: none;
+}
+
+.hover-tooltip {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--theme-foreground-faintest);
+  border-radius: 6px;
+  background: var(--theme-background);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
+  font: 12px/1.35 var(--sans-serif);
+  white-space: nowrap;
+}
+
+.hover-date {
+  font-weight: 600;
+  margin-bottom: 0.2rem;
+}
+
+/* Swatch | name (with a muted note under it) | price, right-aligned. */
+.hover-rows {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+}
+
+.hover-rows .line-swatch {
+  align-self: center;
+}
+
+.hover-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.hover-value.hover-none {
+  font-weight: normal;
+  color: var(--theme-foreground-muted);
 }
 
 .stale-warning {
@@ -71,11 +211,13 @@ ${staleWarning}
   ${dealerCard}
 </div>
 
-<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
-  <div class="card"><div class="range-bar">${rangeControls}${zoomStatus(chartRange, fullRange, resetRange, formatLongDay)}</div>${
-    resize((width) => addZoom(Plot.plot({
-      title: "Irving heating oil",
-      subtitle: "Daily price (thin line), 30-day average (thick line) and 30-day min–max (shaded). Dashed lines mark major events.",
+<div class="grid grid-cols-1" style="grid-auto-rows: 660px;">
+  <div class="card chart-card">
+    <h2 class="chart-title">Heating oil prices</h2>
+    <p class="chart-subtitle">Tap a name to show or hide its line. Hover or tap the chart for that day's prices. Grey dashes mark major events.</p>
+    ${rangeControls}
+    ${lineToggles}${
+    resize((width) => addHoverTooltip(addZoom(Plot.plot({
       width,
       // Set the x range from the chosen range: the average and band need the
       // 29 days before the start, which shouldn't widen the chart.
@@ -83,12 +225,20 @@ ${staleWarning}
       y: {grid: true, label: "$", tickFormat: "$.2f"},
       marks: [
         Plot.ruleY([0]),
-        Plot.areaY(chartDays, Plot.filter(isShown, Plot.map(
-          {y1: Plot.window(trailing30("min")), y2: Plot.window(trailing30("max"))},
-          {x: "date", y1: "price", y2: "price", fill: "var(--theme-foreground-focus)", fillOpacity: 0.15}
-        ))),
-        Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: "var(--theme-foreground-focus)", strokeWidth: 1, tip: {format: {y: formatPrice}}}),
-        Plot.lineY(chartDays, Plot.filter(isShown, Plot.windowY(trailing30("mean"), {x: "date", y: "price", strokeWidth: 2.5}))),
+        ...(shown.has("avg") ? [
+          Plot.areaY(rangeDays, {x: "date", y1: d => d.values.avg?.min ?? NaN, y2: d => d.values.avg?.max ?? NaN, fill: "var(--line-irving)", fillOpacity: 0.15}),
+          Plot.lineY(rangeDays, {x: "date", y: d => d.values.avg?.price ?? NaN, stroke: lineColor.avg, strokeWidth: 2.5})
+        ] : []),
+        ...(shown.has("irving") ? [Plot.lineY(filteredOil, {x: "date", y: "price", sort: "date", stroke: lineColor.irving, strokeWidth: 1})] : []),
+        // EIA's weekly averages as dashed steps, broken over the summer
+        // (eia.js). The dashes also tell them from the dealers' lines.
+        ...chartLineDefs.filter(l => l.kind === "eia" && shown.has(l.key)).map(l => Plot.lineY(
+          eiaChartRows.filter(d => d.area === l.area), {x: "date", y: "price", curve: "step-after", stroke: l.color, strokeWidth: 2, strokeDasharray: "6,3", clip: true}
+        )),
+        // Dealers, broken on days they had no price (dealers.js).
+        ...chartLineDefs.filter(l => l.kind === "dealer" && shown.has(l.key)).map(l => Plot.lineY(
+          dealerChartRows.filter(d => d.label === l.dealer), {x: "date", y: "price", stroke: l.color, strokeWidth: 2, clip: true}
+        )),
         // Events (issue #35): a dashed rule on the day, labelled at the top,
         // as in Plot's static annotations examples. Labels in the right half
         // of the chart go on the left of their rule, so they don't run off the
@@ -99,10 +249,20 @@ ${staleWarning}
         ...[false, true].flatMap(right => [0, 1].map(row => Plot.text(shownEvents, {
           filter: d => inRightHalf(d) === right && eventRow(d) === row,
           ...eventLabel, textAnchor: right ? "end" : "start", dx: right ? -4 : 4, dy: 2 + row * 40
-        })))
+        }))),
+        // One hover rule for every line that's on (issue #86). The tooltip
+        // is HTML (components/hover.js), fed by this rule's pointer. No
+        // maxRadius, so it shows the nearest day even when days are far apart
+        // (a short range has only a few).
+        ...(shownKeys.length === 0 ? [] : [
+          Plot.ruleX(rangeDays, Plot.pointerX({x: "date", maxRadius: Infinity, stroke: "var(--theme-foreground-muted)"}))
+        ])
       ]
-    }), zoomMainRange, resetRange))
+    }), zoomMainRange, resetRange), renderTooltip))
   }${zoomHint()}</div>
+</div>
+
+<div class="grid grid-cols-1" style="grid-auto-rows: 560px;">
   <div class="card">${
     resize((width) => Inputs.table(oil, {sort: "date", reverse: true, format: {date: formatDate, price: formatPrice}})
     )
@@ -115,7 +275,7 @@ ${staleWarning}
 // Dates are UTC midnight (see components/data.js); format them in UTC too,
 // so they don't show up a day early in US time zones.
 import {loadDealers, loadPrices} from "./components/data.js";
-import {addZoom, formatLongDay, zoomHint, zoomStatus} from "./components/zoom.js";
+import {addZoom, formatLongDay, zoomHint} from "./components/zoom.js";
 
 const formatDate = d3.utcFormat("%Y-%m-%d");
 
@@ -144,11 +304,12 @@ const staleWarning = isStale(priceAge)
 ```
 
 ```js
-// Today's cheapest dealer, from both zip codes (issue #30). The dealer chart
-// is on the Market page.
+// Today's cheapest dealer, from both zip codes (issue #30). The dealers are
+// also lines on the combined chart, and have their own chart on Market.
 import {cheapestToday, dealerSeries, shortGallons} from "./dealers.js";
 
-const dealerToday = cheapestToday(dealerSeries(await loadDealers()));
+const dealerRows = dealerSeries(await loadDealers());
+const dealerToday = cheapestToday(dealerRows);
 
 // Quoted prices are compared as they are, with the gallons beside each one,
 // since Energy Co-op quotes for 125 gallons and the others for 300.
@@ -181,7 +342,7 @@ const percentileCard = last90 === null ? "" : html`<div class="card">
 // saved in this browser, then all the data; the rules are in range.js. Only
 // this cell can assign chartRange.value, so the brush, inputs and buttons
 // call setRange. Other cells see chartRange as the current {start, end}.
-import {activePreset, brushToRange, initialRange, presetRange, presets, sameRange, searchWithRange, validRange} from "./range.js";
+import {activePreset, brushToRange, initialRange, presetRange, presets, rangeToParams, sameRange, searchWithRange, validRange} from "./range.js";
 
 const fullRange = {start: firstDate, end: currentPriceRow.date};
 const savedRangeKey = "chartRange";
@@ -216,7 +377,8 @@ const rangeSearch = searchWithRange(location.search, chartRange, fullRange);
 if (rangeSearch !== location.search) {
   history.replaceState(history.state, "", `${location.pathname}${rangeSearch}${location.hash}`);
 }
-try { window.localStorage.setItem(savedRangeKey, rangeSearch.slice(1)); } catch {}
+// Only the range is saved here; the line toggles save their own.
+try { window.localStorage.setItem(savedRangeKey, rangeToParams(chartRange, fullRange)); } catch {}
 ```
 
 ```js
@@ -240,7 +402,11 @@ endInput.addEventListener("focusout", showRange);
 
 // "All" is the reset: it shows all the data and clears the dates from the URL.
 const presetButtons = Inputs.button(presets.map(name => [name, () => setRange(presetRange(name, fullRange))]));
-const rangeControls = html`<div class="range-controls">${startInput}${endInput}${presetButtons}</div>`;
+// Reset zoom sits right after the presets (Chris, issue #86), shown only
+// while zoomed in. The Start and End inputs already show the dates, so this
+// chart doesn't repeat them in a "Showing ..." line.
+const resetButton = html`<button type="button" class="reset-zoom" hidden onclick=${resetRange}>Reset zoom</button>`;
+const rangeControls = html`<div class="range-controls">${startInput}${endInput}${presetButtons}${resetButton}</div>`;
 ```
 
 ```js
@@ -252,6 +418,7 @@ if (+endInput.value !== +chartRange.end) endInput.value = chartRange.end;
 // Mark the preset that matches the range ("All" at the full range), so it's
 // clear which one is on and that "All" goes back to everything.
 const shownPreset = activePreset(chartRange, fullRange);
+resetButton.hidden = sameRange(chartRange, fullRange);
 presetButtons.querySelectorAll("button").forEach((button, i) => {
   button.classList.toggle("active", presets[i] === shownPreset);
   button.setAttribute("aria-pressed", presets[i] === shownPreset);
@@ -264,22 +431,75 @@ const filteredOil = oil.filter(d => d.date >= chartRange.start && d.date <= char
 ```
 
 ```js
-// 30-day average and min–max band on the price chart (issue #33). Each day
-// uses itself and the 29 days before it. everyDay adds a blank row for each
-// day with no price, so 30 rows are 30 days, and strict: false makes Plot skip
-// the blanks. A window with no prices at all leaves a gap.
-import {everyDay, forWindow} from "./average.js";
+// The combined chart's lines (issue #86): Irving, its 30-day average and band,
+// EIA's Vermont and New England averages and every other dealer. The rules
+// (which lines, each line's value on a day, the tooltip, the link) are in
+// combined.js. EIA rows start in 1990; the chart's dates still come from
+// Irving's prices (fullRange).
+import {loadEia} from "./components/data.js";
+import {withGaps as eiaWithGaps} from "./eia.js";
+import {withGaps as dealerWithGaps} from "./dealers.js";
+import {addHoverTooltip} from "./components/hover.js";
+import {chartLines, dailyValues, initialShown, searchWithShown, tooltipRows} from "./combined.js";
 
-const allDays = everyDay(oil);
-const trailing30 = reduce => ({k: 30, anchor: "end", strict: false, reduce});
+const eia = await loadEia();
+const eiaChartRows = eiaWithGaps(eia);
+const dealerChartRows = dealerWithGaps(dealerRows);
+const chartLineDefs = chartLines(dealerRows);
+const lineKeys = chartLineDefs.map(l => l.key);
+const lineColor = Object.fromEntries(chartLineDefs.map(l => [l.key, l.color]));
+// Every day of Irving's data, with each line's value that day, for the
+// average, the band and the tooltip.
+const allDayValues = dailyValues({oil, eia, dealers: dealerRows, lines: chartLineDefs, start: fullRange.start, end: fullRange.end});
+const tooltipFormats = {formatPrice};
 ```
 
 ```js
-// Work out the windows on days from 29 days before the range's start, then
-// draw only the days from the start on (Plot.filter runs after the window).
-// Days after the end are dropped; trailing windows don't need them.
-const chartDays = forWindow(allDays, chartRange.start, 30).filter(d => d.date <= chartRange.end);
-const isShown = d => d.date >= chartRange.start;
+// A checkbox per line above the chart; every line is on by default (Chris,
+// 2026-12-06). On load the choice comes from the link (?hide=vt,ne), then
+// this browser, then all on, like the date range. The checkboxes are also the
+// legend: each has a swatch in its line's colour.
+const savedLinesKey = "chartLines";
+function readSavedLines() {
+  try { return window.localStorage.getItem(savedLinesKey); } catch { return null; }
+}
+const lineInput = Inputs.checkbox(chartLineDefs, {
+  value: chartLineDefs.filter(l => initialShown(location.search, readSavedLines(), lineKeys).includes(l.key)),
+  format: l => html`<span class="line-swatch line-swatch-${l.kind}" style="--swatch: ${l.color}"></span>${l.label}`
+});
+const lineToggles = html`<div class="line-toggles">${lineInput}</div>`;
+const shownLines = Generators.input(lineInput);
+```
+
+```js
+// The keys of the lines that are on, in line order, and the same as a Set.
+const shownKeys = chartLineDefs.filter(l => shownLines.includes(l)).map(l => l.key);
+const shown = new Set(shownKeys);
+```
+
+```js
+// Share and remember the toggles, like the date range: the link gets
+// ?hide=<lines that are off> (left out when every line is on), next to start
+// and end, and this browser saves the same.
+const linesSearch = searchWithShown(location.search, shownKeys, lineKeys);
+if (linesSearch !== location.search) {
+  history.replaceState(history.state, "", `${location.pathname}${linesSearch}${location.hash}`);
+}
+try { window.localStorage.setItem(savedLinesKey, searchWithShown("", shownKeys, lineKeys).slice(1)); } catch {}
+```
+
+```js
+// The tooltip for a hovered day: the date, then one row per line that's on,
+// with a swatch, the short name and the price in a right-aligned column.
+const renderTooltip = d => html`<div><div class="hover-date">${formatLongDay(d.date)}</div>
+<div class="hover-rows">${tooltipRows(d, chartLineDefs, shownKeys, tooltipFormats).map(r => html.fragment`<span class="line-swatch line-swatch-${r.kind}" style="--swatch: ${r.color}"></span><span class="hover-label">${r.label}</span><span class="hover-value${r.value === "no price" ? " hover-none" : ""}">${r.value}</span>`)}</div></div>`;
+```
+
+```js
+// The days inside the chart's range, for the average, band and tooltip. Each
+// day's average already uses the 29 days before it (combined.js), so nothing
+// before the start is needed.
+const rangeDays = allDayValues.filter(d => d.date >= chartRange.start && d.date <= chartRange.end);
 ```
 
 ```js
