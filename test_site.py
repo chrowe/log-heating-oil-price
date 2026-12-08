@@ -4,7 +4,10 @@ that each page loads its data and draws its charts.
 `npm run build` only shows the site compiles. This catches an update that
 breaks it in the browser, such as a Plot or d3 change that throws or draws
 nothing, before a Dependabot PR auto-merges. The pages fetch their CSVs from
-`main` on GitHub, as in production, so this needs the network.
+`main` on GitHub, as in production; here those requests are answered from this
+checkout's files when they exist (`local_data`), so a PR that moves or changes
+a CSV is checked against its own data (issue #85). It still needs the network
+for anything else.
 
 Run it after building the site:
   cd of && npm ci && npm run build && cd ..
@@ -18,7 +21,9 @@ from pathlib import Path
 
 import pytest
 
-SITE = Path(__file__).parent / 'of' / 'dist'
+REPO = Path(__file__).parent
+SITE = REPO / 'of' / 'dist'
+RAW = 'https://raw.githubusercontent.com/chrowe/log-heating-oil-price/main/'
 
 # Page path: the fewest charts it should draw. "At least", so adding a chart
 # doesn't break the check.
@@ -55,6 +60,19 @@ class CleanUrlHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, *args):
         pass
+
+
+@pytest.fixture(autouse=True)
+def local_data(context):
+    """Answer the site's requests for CSVs on main from this checkout."""
+    def handle(route):
+        local = (REPO / route.request.url[len(RAW):].split('?')[0]).resolve()
+        if local.is_relative_to(REPO) and local.is_file():
+            route.fulfill(path=str(local), content_type='text/csv',
+                          headers={'Access-Control-Allow-Origin': '*'})
+        else:
+            route.continue_()
+    context.route(RAW + '**', handle)
 
 
 @pytest.fixture(scope='module')
