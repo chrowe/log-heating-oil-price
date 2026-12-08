@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Save EIA's weekly residential heating oil prices for Vermont and New England
-to eia_heating_oil.csv (issue #36).
+to data/eia_heating_oil.csv (issue #36).
 
 Source: EIA's free bulk download of all petroleum series (no API key):
 https://www.eia.gov/opendata/bulkfiles.php. PET.zip holds one JSON object per
@@ -20,13 +20,14 @@ Usage:
 import csv
 import io
 import json
+import os
 import sys
 import urllib.request
 import zipfile
 from datetime import date
 
 BULK_URL = 'https://api.eia.gov/bulk/PET.zip'
-CSV_FILE = 'eia_heating_oil.csv'
+CSV_FILE = 'data/eia_heating_oil.csv'
 
 # Weekly residential No. 2 heating oil price, $/gal, from EIA's State Heating
 # Oil and Propane Program (SHOPP).
@@ -90,6 +91,7 @@ def check(rows):
 
 
 def write_csv(rows, path=CSV_FILE):
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     with open(path, 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['date', 'area', 'price'])

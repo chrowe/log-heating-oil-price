@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--
+  A stand-in for https://www.eastrise.com/personal/fuel-buying-program/ for
+  test_fallback.py (issue #93). It is not a saved copy: Claude sessions can't
+  reach eastrise.com. It has only what search.py relies on, written to match
+  the real page:
+  - the dealer JSON in the vsecuVheatDealers variable (the JSON path), and
+  - the search form and dealer list the Playwright fallback reads: the "Main
+    site content" landmark, the Zip Code field, the "Fuel Type(s)" group, the
+    Search button, and #vheat-find-a-dealer-root div.co-dealer cards.
+  If search.py's selectors change to follow the real page, change this too.
+  The data covers the cases the scraper handles: stray characters around a
+  price (#6), "Contact ..." instead of a price, a merged "Call for price" row
+  (#16), a ZIP+4, and a non-oil fuel.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fuel Buying Program (test copy)</title>
+<script>
+var vsecuVheatDealers = [
+  {"name": "Irving Oil", "fuel_data": [
+    {"zip_codes_serviced": ["05048", "05602-3541"], "prices": [
+      {"fuel_type_label": "Oil", "gallons": "150-299", "vheat_price": "3.519"},
+      {"fuel_type_label": "Oil", "gallons": "300+", "vheat_price": "3.459&nbsp;"},
+      {"fuel_type_label": "Kerosene", "gallons": "150+", "vheat_price": "4.199"}
+    ]}
+  ]},
+  {"name": "Bournes Energy", "fuel_data": [
+    {"zip_codes_serviced": ["05602"], "prices": [
+      {"fuel_type_label": "Oil", "gallons": "300+", "vheat_price": "Contact Bournes"}
+    ]}
+  ]},
+  {"name": "Energy Co-op of Vermont", "fuel_data": [
+    {"zip_codes_serviced": ["05602", "05401"], "prices": [
+      {"fuel_type_label": "Oil", "gallons": "125+", "vheat_price": "$3.399"}
+    ]}
+  ]}
+];
+</script>
+</head>
+<body>
+<main aria-label="Main site content">
+  <h1>Fuel Buying Program</h1>
+  <form id="dealer-search">
+    <label for="zip">Zip Code</label>
+    <input id="zip" name="zip">
+    <fieldset>
+      <legend>Fuel Type(s)</legend>
+      <label><input type="checkbox" name="fuel" value="oil"> Oil</label>
+      <label><input type="checkbox" name="fuel" value="kerosene"> Kerosene</label>
+    </fieldset>
+    <button type="submit">Search</button>
+  </form>
+  <div id="vheat-find-a-dealer-root"></div>
+</main>
+<script>
+document.getElementById("dealer-search").addEventListener("submit", event => {
+  event.preventDefault();
+  const zip = document.getElementById("zip").value.trim();
+  const root = document.getElementById("vheat-find-a-dealer-root");
+  root.innerHTML = "";
+  for (const dealer of vsecuVheatDealers) {
+    const fuels = dealer.fuel_data.filter(f => f.zip_codes_serviced.some(z => z.split("-")[0] === zip));
+    if (!fuels.length) continue;
+    const rows = fuels.flatMap(f => f.prices).map(p =>
+      `<tr><td>${p.fuel_type_label}</td><td>${p.gallons}</td><td>${p.vheat_price}</td></tr>`);
+    if (dealer.name === "Energy Co-op of Vermont") rows.push('<tr><td colspan="3">Call for price</td></tr>');
+    root.insertAdjacentHTML("beforeend", `<div class="co-dealer">
+      <h3 class="co-dealer--name">${dealer.name}</h3>
+      <div class="co-dealer--pricing"><table>
+        <thead><tr><th>Fuel</th><th>Gallons</th><th>Price</th></tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table></div>
+    </div>`);
+  }
+});
+</script>
+</body>
+</html>

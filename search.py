@@ -11,8 +11,8 @@ test per zip code.
 The page's HTML already holds every dealer's prices as JSON, so each run first
 downloads the page and reads that (#50). If anything about the JSON looks
 wrong, the run falls back to driving the page with Playwright. Each run adds a
-line to scrape_log.csv saying which source was used. Each Playwright attempt
-adds a line to fallback_log.csv with how long it took (#91).
+line to data/scrape_log.csv saying which source was used. Each Playwright attempt
+adds a line to data/fallback_log.csv with how long it took (#91).
 
 Set SCRAPE_SOURCE to force one path:
   SCRAPE_SOURCE=json        JSON only; fail instead of falling back
@@ -33,10 +33,10 @@ import pytest
 
 url = 'https://www.eastrise.com/personal/fuel-buying-program/'
 ZIP_CODES = ['05048', '05602']
-DEALER_CSV = 'oil_prices_by_dealer.csv'
-IRVING_CSV = 'irving_oil_prices.csv'
-SCRAPE_LOG = 'scrape_log.csv'
-FALLBACK_LOG = 'fallback_log.csv'
+DEALER_CSV = 'data/oil_prices_by_dealer.csv'
+IRVING_CSV = 'data/irving_oil_prices.csv'
+SCRAPE_LOG = 'data/scrape_log.csv'
+FALLBACK_LOG = 'data/fallback_log.csv'
 # The Search button sometimes takes longer than Playwright's 5-second default (#48).
 SEARCH_WAIT_MS = 30_000
 JSON_VAR = 'vsecuVheatDealers'
@@ -199,6 +199,7 @@ def save_irving_price(day, price, path=IRVING_CSV):
 
 
 def log_source(day, source, detail=''):
+    os.makedirs(os.path.dirname(SCRAPE_LOG) or '.', exist_ok=True)
     new = not os.path.exists(SCRAPE_LOG)
     with open(SCRAPE_LOG, 'a', newline='') as f:
         w = writer(f)
@@ -242,7 +243,7 @@ def next_attempt(zip_code):
 
 
 def attempt_result(error, timing):
-    """Short text for fallback_log.csv: ok, search timeout, or the error's first line."""
+    """Short text for data/fallback_log.csv: ok, search timeout, or the error's first line."""
     if error is None:
         return 'ok'
     if 'loaded' in timing and 'search_wait' not in timing:
@@ -254,6 +255,7 @@ def attempt_result(error, timing):
 def log_fallback(day, zip_code, attempt, result, search_wait, total, path=FALLBACK_LOG):
     """One line per Playwright attempt (#91). Times in seconds; search_wait is
     blank when the Search button never got ready."""
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     new = not os.path.exists(path)
     with open(path, 'a', newline='') as f:
         w = writer(f)

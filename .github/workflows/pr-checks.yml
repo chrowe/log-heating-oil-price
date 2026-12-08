@@ -1,7 +1,8 @@
 name: PR checks
 
 # Tests every PR, including Dependabot's, which get no Claude review (issue #49).
-# Runs the checks from AGENTS.md. The real scrape is left out on purpose: it hits
+# Runs the checks from AGENTS.md, and merges Dependabot's patch and minor
+# updates once every check passes (issue #93). The real scrape is left out on purpose: it hits
 # the live Eastrise site and appends to the CSVs, so it stays in run.yml.
 # Tests live here, not in run.yml, so a failing test can't block a day's scrape.
 
@@ -73,3 +74,83 @@ jobs:
       - name: Unit tests
         # Runs every *.test.js under of/, e.g. the stale-data check (issue #38).
         run: node --test
+
+  browser:
+    # Runs in a real browser what the other jobs can't (issue #93): the
+    # Playwright fallback against a stand-in Eastrise page (test_fallback.py,
+    # no live site), and the built site's pages (test_site.py). WebKit, the
+    # browser run.yml's fallback uses.
+    name: Browser checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: of/package-lock.json
+      - name: Build the site
+        working-directory: of
+        run: |
+          npm ci
+          npm run build
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          # Keep the same as the python job above and run.yml.
+          version: "0.13.10"
+          enable-cache: true
+      - name: Install the project
+        run: uv sync --locked
+      - name: Install WebKit
+        run: uv run playwright install --with-deps webkit
+      - name: Browser tests
+        run: uv run pytest -v --browser webkit test_fallback.py test_site.py
+
+  dependency-review:
+    # GitHub's check for dependency changes that add a known vulnerability
+    # (issue #93). Needs a PR to compare against, so it skips manual runs.
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5.0.1
+        with:
+          # Low and moderate advisories still show up as Dependabot alerts;
+          # they just don't block a PR.
+          fail-on-severity: high
+
+  automerge:
+    # Merges Dependabot's patch and minor updates once every check above has
+    # passed (issue #93), following GitHub's "Automating Dependabot with GitHub
+    # Actions" guide. Major updates wait for Chris. A failed or cancelled check
+    # skips this job, so nothing merges.
+    #
+    # It merges straight away instead of using GitHub's auto-merge, which
+    # needs required checks (branch protection) on main to wait for, and
+    # those would block run.yml's daily pushes.
+    name: Auto-merge Dependabot
+    needs: [python, notifier, website, browser, dependency-review]
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'chrowe/log-heating-oil-price'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Dependabot metadata
+        id: metadata
+        uses: dependabot/fetch-metadata@v3
+      - name: Merge patch and minor updates
+        # For a grouped PR, update-type is the biggest update in it.
+        if: contains(fromJSON('["version-update:semver-patch", "version-update:semver-minor"]'), steps.metadata.outputs.update-type)
+        run: gh pr merge --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Leave other updates for Chris
+        if: ${{ !contains(fromJSON('["version-update:semver-patch", "version-update:semver-minor"]'), steps.metadata.outputs.update-type) }}
+        run: |
+          echo "::notice::Not merging, update type is '$UPDATE_TYPE'. Only patch and minor updates merge by themselves."
+        env:
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
